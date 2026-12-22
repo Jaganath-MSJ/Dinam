@@ -528,3 +528,36 @@ fun DfDayPills(days: Set<Int>, onToggle: (Int) -> Unit, short: List<String>, lon
         }
     }
 }
+
+/**
+ * Text with buttons or pills beside it: side by side when there is room, otherwise the buttons go on their own line
+ * below. Decided from the space the screen really has, not from the text size: a score line ("2 of 10 done") next to
+ * a kind pill, Edited and Edit was squeezed to one word per line on an ordinary phone at normal text size (Dec 2026).
+ * [minLead]: the narrowest the text may get beside the buttons; null = the text must fit on one line.
+ */
+@Composable
+fun FitRow(modifier: Modifier = Modifier, minLead: Dp? = null, lead: @Composable RowScope.() -> Unit,
+           trailing: @Composable RowScope.() -> Unit) {
+    androidx.compose.ui.layout.Layout(
+        contents = listOf(
+            { Row(verticalAlignment = Alignment.CenterVertically, content = lead) },
+            { FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs),
+                itemVerticalAlignment = Alignment.CenterVertically) { trailing() } }),
+        modifier = modifier.fillMaxWidth(),
+    ) { (leadM, trailM), c ->
+        val l = leadM.first(); val t = trailM.firstOrNull()
+        val w = c.maxWidth; val gap = Space.s.roundToPx()
+        val tw = t?.maxIntrinsicWidth(c.maxHeight) ?: 0
+        val need = minLead?.roundToPx()?.coerceAtMost(l.maxIntrinsicWidth(c.maxHeight)) ?: l.maxIntrinsicWidth(c.maxHeight)
+        val loose = androidx.compose.ui.unit.Constraints(maxWidth = w)
+        if (t == null || tw == 0 || need + gap + tw <= w) {
+            val tp = t?.measure(androidx.compose.ui.unit.Constraints(maxWidth = tw))
+            val lp = l.measure(androidx.compose.ui.unit.Constraints(maxWidth = (w - (if (tp != null && tp.width > 0) tp.width + gap else 0)).coerceAtLeast(0)))
+            val h = maxOf(lp.height, tp?.height ?: 0)
+            layout(w, h) { lp.place(0, (h - lp.height) / 2); tp?.place(w - tp.width, (h - tp.height) / 2) }
+        } else {
+            val lp = l.measure(loose); val tp = t.measure(loose)
+            layout(w, lp.height + gap + tp.height) { lp.place(0, 0); tp.place(0, lp.height + gap) }
+        }
+    }
+}

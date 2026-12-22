@@ -141,12 +141,12 @@ private fun LazyListScope.dayItems(vm: Vm, dayD: LocalDate, today: LocalDate, al
     val list = all.filter { taskOnDay(it, dayD, today) }.map { t -> if (t.repeat != Repeat.None && dayD.isAfter(today)) t.copy(done = false) else t }
         .sortedWith(compareBy({ it.done }, { tmin(it.time) ?: NO_TIME }))
     item {
-        Row(Modifier.padding(top = Space.m), verticalAlignment = Alignment.CenterVertically) {
+        // "Show all" moves below when the day pill and the kind chip fill the line (Dec 2026)
+        FitRow(Modifier.padding(top = Space.m), lead = {
             DfPill(stringResource(R.string.plan_day_open, dayName(dayD, today), list.count { !it.done }), selected = true)
             if (vm.prefs.value.dayTypesOn) vm.kind(vm.kindOn(dayD))?.let { k -> Spacer(Modifier.width(Space.s))
                 KindChip(k, if (!dayD.isBefore(today)) ({ vm.uiSheet = com.dinam.app.ui.nav.UiSheet.Kind(dayD.toString()) }) else null) }
-            Spacer(Modifier.weight(1f)); DfTextButton(stringResource(R.string.plan_show_all), showAll)
-        }
+        }, trailing = { DfTextButton(stringResource(R.string.plan_show_all), showAll) })
     }
     if (list.isEmpty()) item {
         DfCard(Modifier.padding(top = Space.m)) {

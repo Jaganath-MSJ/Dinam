@@ -313,7 +313,6 @@
     <string name="pr_started">You started using Dinam on this day.</string>
     <string name="pr_no_score">No score, nothing planned</string>
     <string name="pr_x_of_y_done" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
-    <string name="pr_edited">Edited</string>
     <string name="pr_bar_water">Water, %1$s of %2$s</string>
     <string name="pr_can_fix">You can fix yesterday until today ends.</string>
     <string name="pr_view_only">View only. Only yesterday can be changed.</string>

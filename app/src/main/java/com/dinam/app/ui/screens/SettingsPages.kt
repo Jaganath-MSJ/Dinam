@@ -69,11 +69,20 @@ private fun Note(text: String) = Text(text, style = Df.type.caption, color = Df.
 /** Settings (RELEASE_1.1.0 §14), opened from the gear on Today. */
 @Composable
 fun SettingsScreen(vm: Vm) {
-    val p = vm.prefs.value; val w = vm.water()
+    val p = vm.prefs.value; val w = vm.water(); val ctx = LocalContext.current
+    // what Android allows now, read again when you come back from its settings (F-REM-12)
+    var blocked by remember { mutableStateOf(com.dinam.app.notify.Notifier.blocked(ctx)) }
+    var medBlocked by remember { mutableStateOf(com.dinam.app.notify.Notifier.blocked(ctx, com.dinam.app.notify.CH_MEDICINE)) }
+    var canExact by remember { mutableStateOf(ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) }
+    LifecycleResumeEffect(Unit) {
+        blocked = com.dinam.app.notify.Notifier.blocked(ctx); medBlocked = com.dinam.app.notify.Notifier.blocked(ctx, com.dinam.app.notify.CH_MEDICINE)
+        canExact = ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms(); onPauseOrDispose { }
+    }
     val sum: Map<SettingsSection, String> = mapOf(
         SettingsSection.Profile to stringResource(R.string.set_profile_sum, p.name.ifBlank { stringResource(R.string.set_no_name) },
             fmtMinute(tmin(p.wake)), fmtMinute(tmin(p.sleep))),
-        SettingsSection.Reminders to if (!p.notifications) stringResource(R.string.set_off) else if (p.quietSleep)
+        SettingsSection.Reminders to if (!p.notifications) stringResource(R.string.set_off)
+            else if (blocked) stringResource(R.string.set_blocked) else if (p.quietSleep)
             stringResource(R.string.set_rem_on_quiet, fmtMinute(tmin(p.sleep)), fmtMinute(tmin(p.wake))) else stringResource(R.string.set_on),
         SettingsSection.DayTypes to if (p.dayTypesOn) vm.kinds.value.joinToString(", ") { it.name } else stringResource(R.string.set_days_off),
         SettingsSection.MorningEvening to stringResource(R.string.set_brief_sum,
@@ -82,7 +91,8 @@ fun SettingsScreen(vm: Vm) {
         SettingsSection.Water to stringResource(R.string.set_water_sum, fmtMl(w?.goal ?: DEFAULT_WATER_GOAL_ML), fmtMl(p.glassMl),
             intervalText(p.waterInterval)),
         SettingsSection.Medicine to pluralStringResource(R.plurals.set_meds_sum, vm.meds.value.size,
-            vm.meds.value.size) + if (p.exactMedAlarms) stringResource(R.string.set_exact_on) else "",
+            vm.meds.value.size) + (if (p.notifications && vm.meds.value.isNotEmpty() && medBlocked) stringResource(R.string.set_meds_blocked)
+            else if (p.exactMedAlarms && canExact) stringResource(R.string.set_exact_on) else ""),
         SettingsSection.Look to stringResource(R.string.set_look_sum,
             stringResource(when (p.theme) { Theme.Light -> R.string.lk_light; Theme.Dark -> R.string.lk_dark; Theme.Follow -> R.string.lk_follow }),
             when (p.widgetAlpha) {
@@ -116,14 +126,16 @@ fun intervalText(min: Int) = if (min < 120) stringResource(R.string.wa_min, min)
 /** Settings › Profile: name, wake-up and sleep times. The sleep time must be before midnight. */
 @Composable
 fun ProfileSettings(vm: Vm) {
-    val p = vm.prefs.value; val midnight = stringResource(R.string.pf_sleep_midnight)
+    val p = vm.prefs.value; val midnight = stringResource(R.string.pf_sleep_midnight); val same = stringResource(R.string.pf_same)
     SettingsPage(vm, stringResource(R.string.settings_profile)) {
         DfTextField(stringResource(R.string.pf_name), p.name, { v -> vm.act { SettingsRepo.store.name(v.take(40)) } })
         Row(Modifier.padding(top = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            DfTimeField(stringResource(R.string.pf_wake), p.wake, { v -> vm.act { SettingsRepo.setWake(v) } }, Modifier.weight(1f))
+            // the same wake-up and sleep time would make the whole day quiet hours (F-REM-16)
+            DfTimeField(stringResource(R.string.pf_wake), p.wake, { v ->
+                if (tmin(v) == tmin(p.sleep)) vm.say(same) else vm.act { SettingsRepo.setWake(v) } }, Modifier.weight(1f))
             DfTimeField(stringResource(R.string.pf_sleep), p.sleep, { v ->
                 val m = tmin(v) ?: 0
-                if (m < 12 * 60) vm.say(midnight) else vm.act { SettingsRepo.setSleep(v) }
+                if (m < 12 * 60) vm.say(midnight) else if (m == tmin(p.wake)) vm.say(same) else vm.act { SettingsRepo.setSleep(v) }
             }, Modifier.weight(1f))
         }
         Note(stringResource(R.string.pf_note))
@@ -204,7 +216,8 @@ fun WaterSettings(vm: Vm) {
             }
         }
         Label(stringResource(R.string.wa_glass))
-        DfSegmented(listOf(150, 200, 250, 300, 500).map { it to "$it" }, p.glassMl, { vm.act { SettingsRepo.store.glassMl(it) } })
+        val appCtx = LocalContext.current.applicationContext
+        DfSegmented(listOf(150, 200, 250, 300, 500).map { it to "$it" }, p.glassMl, { vm.act { SettingsRepo.store.glassMl(it); com.dinam.app.notify.Notifier.relabelWater(appCtx) } })
         Note(stringResource(R.string.wa_glass_note))
         Label(stringResource(R.string.wa_every))
         DfSegmented(listOf(60, 90, 120, 180).map { it to intervalText(it) }, p.waterInterval, { vm.act { SettingsRepo.store.waterInterval(it) } })
@@ -225,7 +238,20 @@ fun MedicineSettings(vm: Vm) {
         if (vm.prefs.value.exactMedAlarms && !canExact) vm.act { SettingsRepo.store.exactMedAlarms(false) }
         onPauseOrDispose { }
     }
+    var medBlocked by remember { mutableStateOf(com.dinam.app.notify.Notifier.blocked(ctx, com.dinam.app.notify.CH_MEDICINE)) }
+    LifecycleResumeEffect(Unit) { medBlocked = com.dinam.app.notify.Notifier.blocked(ctx, com.dinam.app.notify.CH_MEDICINE); onPauseOrDispose { } }
     SettingsPage(vm, stringResource(R.string.settings_medicine)) {
+        // Android blocks medicine notifications (the whole app or only this channel): say so, doses would be dropped
+        // silently (F-REM-12)
+        if (p.notifications && vm.meds.value.any { it.enabled } && medBlocked) DfCard(Modifier.padding(bottom = Space.m)) {
+            Text(stringResource(R.string.md_blocked), style = Df.type.body, color = Df.colors.alert)
+            DfTextButton(stringResource(R.string.rem_open_android), {
+                val i = if (androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled())
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, com.dinam.app.notify.CH_MEDICINE)
+                else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                ctx.startActivity(i.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+            })
+        }
         DfCard(padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {
             if (vm.meds.value.isEmpty()) Text(stringResource(R.string.md_none), style = Df.type.body, color = Df.colors.mut,
                 modifier = Modifier.padding(vertical = Space.m))

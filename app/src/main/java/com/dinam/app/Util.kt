@@ -72,6 +72,10 @@ fun fmtClock(ctx: android.content.Context, minutes: Int): String {
     val pattern = android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton)
     return java.time.LocalTime.of(m / 60, m % 60).format(java.time.format.DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
 }
+/** "HH:mm" as the phone shows time, 12 or 24 hour: for notifications and widgets (F-REM-14 / F-WID-16). */
+fun fmtT(ctx: android.content.Context, t: String?): String = tmin(t)?.let { fmtClock(ctx, it) } ?: (t ?: "")
+/** Minutes since midnight as the phone shows time, 12 or 24 hour. */
+fun fmtMin(ctx: android.content.Context, m: Int): String = fmtClock(ctx, m)
 fun fmtT(t: String?): String {
     if (t.isNullOrBlank()) return ""
     val mins = tmin(t) ?: return t

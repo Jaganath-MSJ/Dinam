@@ -104,7 +104,8 @@ class FlowsTest {
         compose.onNodeWithContentDescription("Stretch done").performClick()
         click("Save")
         compose.waitUntil(UI_WAIT_MS) { runBlocking { HabitRepo.logVal(y, "stretch") } == 1 }
-        waitText("Edited")
+        // recorded as an edit of yesterday (Progress no longer shows an "Edited" chip, Dec 2026)
+        compose.waitUntil(UI_WAIT_MS) { runBlocking { Repo.dao.edit(y) } != null }
     }
 
     @Test fun changeTodaysKindOfDay() {

@@ -38,7 +38,8 @@ class ActionReceiver : BroadcastReceiver() {
 suspend fun handleAction(ctx: Context, action: String?, key: String, date: String, ref: String, minutes: Int = 0) {
     val dao = Repo.dao; val isToday = date == today()
     when (action) {
-        A.WATER -> if (isToday) WaterRepo.addGlasses(1)
+        // the amount the button showed; an older notification without it adds a glass (F-REM-25)
+        A.WATER -> if (isToday) { if (minutes > 0) WaterRepo.addMl(minutes) else WaterRepo.addGlasses(1) }
         A.HABIT -> dao.habit(ref)?.let { h ->
             val goal = if (h.type == HabitType.Count) h.goal else 1
             if (HabitRepo.logVal(date, h.id) < goal) HabitRepo.setLog(date, h.id, goal)
@@ -48,7 +49,10 @@ suspend fun handleAction(ctx: Context, action: String?, key: String, date: Strin
             if (t.repeat == Repeat.None || isToday) TaskRepo.completeTask(t.id)
         }
         A.TASK_TOMORROW -> dao.task(ref)?.let { t ->
-            if (t.repeat == Repeat.None && !t.done) { dao.putTask(t.copy(date = LocalDate.parse(date).plusDays(1).toString())); Repo.touch() }
+            // tomorrow from today, not from the reminder's day: an old reminder's button moved the task to a day that
+            // had already passed (F-REM-19)
+            val next = maxOf(LocalDate.parse(date).plusDays(1), LocalDate.parse(routineDay()).plusDays(1))
+            if (t.repeat == Repeat.None && !t.done) { dao.putTask(t.copy(date = next.toString())); Repo.touch() }
         }
         A.MED -> { dao.putMedLog(MedLog(date, ref, nowMs(), null)); dao.delSnooze(key); Repo.touch() }
         A.SNOOZE -> MedicineRepo.snooze(key, minutes.coerceAtLeast(1))

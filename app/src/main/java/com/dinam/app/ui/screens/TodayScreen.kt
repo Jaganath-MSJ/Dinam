@@ -169,15 +169,15 @@ private fun KindLine(vm: Vm, date: LocalDate) {
     if (k == us) return
     val kd = vm.kind(k) ?: return; val pz = vm.pausedOn(date)
     DfCard(Modifier.padding(top = Space.m), padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // "Back to <kind>" moves below when a long kind name leaves the text too little room (Dec 2026)
+        FitRow(minLead = 160.dp, lead = {
             Emoji(kd.icon); Spacer(Modifier.width(Space.m))
-            Column(Modifier.weight(1f)) {
+            Column {
                 Text(stringResource(R.string.kind_day, kd.name), style = Df.type.bodyStrong, color = Df.colors.ink)
                 Text(if (pz.isEmpty()) stringResource(R.string.kind_all_on) else stringResource(R.string.kind_paused_list, pz.joinToString(", ")),
                     style = Df.type.caption, color = Df.colors.mut)
             }
-            vm.kind(us)?.let { u -> DfTextButton(stringResource(R.string.kind_back_to, u.name), { vm.act { DayRepo.setKind(date, 1, u.id) } }) }
-        }
+        }, trailing = { vm.kind(us)?.let { u -> DfTextButton(stringResource(R.string.kind_back_to, u.name), { vm.act { DayRepo.setKind(date, 1, u.id) } }) } })
     }
 }
 

@@ -16,6 +16,9 @@
     <string name="set_water_sum">%1$s a day, %2$s glass, every %3$s</string>
     <plurals name="set_meds_sum"><item quantity="one">%d medicine</item><item quantity="other">%d medicines</item></plurals>
     <string name="set_exact_on">, exact alarms on</string>
+    <string name="set_blocked">Blocked in Android settings</string>
+    <string name="set_meds_blocked">, blocked in Android settings</string>
+    <string name="md_blocked">Medicine notifications are turned off for Dinam in Android settings, so doses won\'t be shown.</string>
     <string name="set_look_sum">%1$s, widgets %2$s</string>
     <string name="set_backup_sum">Export, import, phone backup %s</string>
     <string name="set_about_sum">Privacy, licences, rate</string>
@@ -28,6 +31,7 @@
     <string name="pf_sleep">Sleep time</string>
     <string name="pf_note">These set the ends of the day arc, the times of \"I woke up\" and \"Going to sleep\", and your quiet hours.</string>
     <string name="pf_sleep_midnight">The sleep time must be before midnight.</string>
+    <string name="pf_same">The wake-up and sleep times can\'t be the same.</string>
 
     <!-- Morning and evening -->
     <string name="me_brief">Morning briefing</string>

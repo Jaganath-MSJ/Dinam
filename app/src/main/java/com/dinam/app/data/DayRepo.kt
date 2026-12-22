@@ -65,7 +65,12 @@ object DayRepo {
     }
 
     /** The evening wrap-up was finished today ("Done for today"). */
-    suspend fun wrapUp(day: String = routineDay()) { SettingsRepo.store.wrappedOn(day); Repo.touch() }
+    suspend fun wrapUp(day: String = routineDay()) {
+        SettingsRepo.store.wrappedOn(day)
+        // the day is done: its wrap-up, briefing and before-bed notifications go too (F-REM-10)
+        listOf("wrap:$day", "brief:$day", "bed:$day").forEach { Repo.clearReminders(it) }
+        Repo.touch()
+    }
     /**
      * Today right now, read from the database: the shared model (rules.todayPlan) for the Today widget and its
      * shortcut. The app's screens build the same model from what they already hold (ui/DayModel.kt).

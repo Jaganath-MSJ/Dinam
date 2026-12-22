@@ -7,6 +7,7 @@ import android.content.Intent
 import androidx.work.*
 import com.dinam.app.data.Repo
 import com.dinam.app.data.SettingsRepo
+import com.dinam.app.tmin
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
@@ -94,20 +95,42 @@ suspend fun refresh(ctx: Context) {
         val other = if (slot == NEXT_A) NEXT_B else NEXT_A
         if (other != running) wm.cancelUniqueWork(other)   // a stale plan under the other name, not the running pass
     }
-    scheduleExactMedicine(ctx, upcoming.filter { it.kind == Kind.Med }.minOfOrNull { it.at }?.let { now.toLocalDate().atStartOfDay().plusMinutes(it.toLong()) })
+    scheduleExactMedicine(ctx, nextMedicineAt(plan, shown, now))
     Notifier.updateRunning(ctx)
+}
+
+/**
+ * When the next medicine reminder is due, in ms: a dose later today, a snoozed dose, a dose held by quiet hours (when
+ * they end), or tomorrow's first dose. The exact alarm used to cover only today's next dose, so the first dose after
+ * midnight and snoozed doses waited for background jobs that battery savers delay (F-REM-06).
+ */
+internal suspend fun nextMedicineAt(plan: List<Notice>, shown: Set<String>, now: LocalDateTime): Long? {
+    val zone = ZoneId.systemDefault(); val nowMs = com.dinam.app.nowMs(); val minute = now.hour * 60 + now.minute
+    fun ms(date: java.time.LocalDate, min: Int) = date.atStartOfDay(zone).plusMinutes(min.toLong()).toInstant().toEpochMilli()
+    val meds = plan.filter { it.kind == Kind.Med && it.key !in shown }
+    val snoozes = Repo.dao.snoozes().filter { it.key.startsWith("med:") }.associate { it.key to it.until }
+    val later = meds.filter { it.at > minute && it.date == now.toLocalDate().toString() }.map { ms(now.toLocalDate(), it.at) }
+    val snoozed = meds.mapNotNull { snoozes[it.key] }.filter { it > nowMs }
+    val p = SettingsRepo.current()
+    // due now but held by quiet hours: when they end (the wake-up time, or the end of a night begun with Going to sleep)
+    val held = meds.filter { it.at <= minute && !it.ringsInQuiet && (snoozes[it.key] ?: 0) <= nowMs }
+    val quietEnd = if (held.isEmpty() || !p.quietSleep) null else if (p.sleeping && nowMs < sleepQuietUntil(p)) sleepQuietUntil(p)
+        else tmin(p.wake)?.let { w -> ms(now.toLocalDate(), w).let { if (it > nowMs) it else ms(now.toLocalDate().plusDays(1), w) } }
+    val first = Repo.dao.medsOnce().filter { it.enabled }.flatMap { Repo.dao.timesOf(it.id) }.mapNotNull { tmin(it) }.minOrNull()
+    val tomorrow = first?.let { ms(now.toLocalDate().plusDays(1), it) }
+    return (later + snoozed + listOfNotNull(quietEnd, tomorrow)).minOrNull()
 }
 
 /** The request code of the one exact medicine alarm (so a new one replaces it). */
 private const val EXACT_MED_ALARM_REQUEST = 77
 
-/** Sets (or clears) the one exact alarm for the next medicine dose. */
-private suspend fun scheduleExactMedicine(ctx: Context, at: LocalDateTime?) {
+/** Sets (or clears) the one exact alarm for the next medicine dose ([at] in ms). */
+private suspend fun scheduleExactMedicine(ctx: Context, at: Long?) {
     val am = ctx.getSystemService(AlarmManager::class.java) ?: return
     val pi = PendingIntent.getBroadcast(ctx, EXACT_MED_ALARM_REQUEST, Intent(ctx, AlarmReceiver::class.java),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val allowed = SettingsRepo.current().exactMedAlarms && am.canScheduleExactAlarms()
     if (at == null || !allowed) { am.cancel(pi); return }
-    try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), pi) }
+    try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }
     catch (_: SecurityException) { am.cancel(pi) }
 }

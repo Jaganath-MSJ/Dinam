@@ -38,12 +38,11 @@ fun WrapUpScreen(vm: Vm) {
             item { DfTopBar(stringResource(R.string.wrap_title), Modifier.padding(start = 0.dp), onBack = { vm.nav.back() }) }
             item {
                 DfCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // the kind pill moves below the score when the line has no room (Dec 2026)
+                    FitRow(lead = {
                         Text(sc.pct?.let { "$it%" } ?: "—", style = Df.type.display, color = Df.colors.ink); Spacer(Modifier.width(Space.s))
-                        Text(stringResource(R.string.wrap_x_of_y, sc.full, sc.items), style = Df.type.caption, color = Df.colors.mut,
-                            modifier = Modifier.weight(1f))
-                        vm.kind(vm.kindOn(today))?.let { DfPill("${it.icon} ${it.name}") }
-                    }
+                        Text(stringResource(R.string.wrap_x_of_y, sc.full, sc.items), style = Df.type.caption, color = Df.colors.mut)
+                    }, trailing = { vm.kind(vm.kindOn(today))?.let { DfPill("${it.icon} ${it.name}") } })
                     if (w != null) Text("💧 " + stringResource(R.string.pr_water_of, fmtMl(ml), fmtMl(w.goal)), style = Df.type.caption, color = Df.colors.mut,
                         modifier = Modifier.padding(top = Space.xs))
                 }

@@ -456,11 +456,11 @@ private fun TaskViewSheet(vm: Vm, id: String, canEdit: Boolean, close: () -> Uni
         if (place != null) add(stringResource(R.string.task_when_at, place.name))
     }.joinToString(" · ")
     DfBottomSheet(close) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(t.title, style = Df.type.title, color = Df.colors.ink, modifier = Modifier.weight(1f).semantics { heading() })
-            if (canEdit) DfButton(stringResource(R.string.edit), { close(); vm.nav.open(Route.TaskEdit(t.id)) },
-                kind = DfButtonKind.Secondary, icon = Icons.Filled.Edit)
-        }
+        // Edit moves below a long title when the title would get too narrow (Dec 2026)
+        FitRow(minLead = 160.dp, lead = {
+            Text(t.title, style = Df.type.title, color = Df.colors.ink, modifier = Modifier.semantics { heading() })
+        }, trailing = { if (canEdit) DfButton(stringResource(R.string.edit), { close(); vm.nav.open(Route.TaskEdit(t.id)) },
+                kind = DfButtonKind.Secondary, icon = Icons.Filled.Edit) })
         Text(meta, style = Df.type.body, color = Df.colors.mut, modifier = Modifier.padding(top = 2.dp, bottom = Space.m))
         if (list) {
             Row { Text(stringResource(R.string.task_ticked, its.count { it.done }, its.size), style = Df.type.caption,

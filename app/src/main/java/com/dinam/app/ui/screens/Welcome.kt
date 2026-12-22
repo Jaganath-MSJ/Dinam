@@ -79,7 +79,9 @@ fun WelcomeScreen(vm: Vm) {
     }
     fun next() { step = steps[(idx + 1).coerceAtMost(steps.lastIndex)] }
     BackHandler(enabled = idx > 0) { step = steps[idx - 1] }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { finish(true) }
+    // refused: reminders are saved off, not on with nothing ever shown (F-WID-06)
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        finish(ok || androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()) }
     val bad = stringResource(R.string.bk_import_bad); val newer = stringResource(R.string.bk_import_newer)
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.act { when (val c = BackupRepo.inspect(ctx, uri)) {
@@ -114,7 +116,8 @@ fun WelcomeScreen(vm: Vm) {
                 Step.Groups -> {
                     DfButton(stringResource(R.string.wl_continue), { build(); next() }, Modifier.fillMaxWidth())
                     DfTextButton(stringResource(R.string.wl_skip),
-                        { answers = emptyList(); build(skip = true); finish(vm.prefs.value.notifications) }, Modifier.align(Alignment.CenterHorizontally))
+                        { answers = emptyList(); build(skip = true)
+                            finish(vm.prefs.value.notifications && androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()) }, Modifier.align(Alignment.CenterHorizontally))
                 }
                 Step.Meds -> {
                     DfButton(stringResource(R.string.wl_continue), { next() }, Modifier.fillMaxWidth())

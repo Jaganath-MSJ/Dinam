@@ -303,7 +303,7 @@ class TodayWidget : GlanceAppWidget() {
                     RowTile(alpha) {
                         val nx = t.next
                         Text(if (nx == null) ctx.getString(R.string.w_all_done)
-                            else ctx.getString(R.string.w_next, "${nx.icon} ${nx.name}", nx.usualTime?.let { fmtMin(it % 1440) } ?: ""),
+                            else ctx.getString(R.string.w_next, "${nx.icon} ${nx.name}", nx.usualTime?.let { fmtMin(ctx, it % 1440) } ?: ""),
                             modifier = GlanceModifier.defaultWeight(), maxLines = 1, style = TextStyle(color = INK, fontSize = 13.sp))
                         if (nx != null) Pill(ctx.getString(if (t.running) R.string.up_continue else R.string.w_start), openApp(routine = nx.id))
                     }

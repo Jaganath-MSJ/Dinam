@@ -17,6 +17,8 @@ import com.dinam.app.MainActivity
 class OpenShortcutActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // a notification button that opens the app also removes its notification (F-REM-10)
+        intent.getStringExtra(com.dinam.app.notify.DISMISS_EXTRA)?.takeIf { it.isNotBlank() }?.let { com.dinam.app.notify.Notifier.cancel(this, it) }
         startActivity(Intent(this, MainActivity::class.java).replaceExtras(intent.extras).putExtra(LaunchToken.EXTRA, LaunchToken.value)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         finish()

@@ -101,7 +101,7 @@ private suspend fun waterNotices(x: Day): List<Notice> = with(x) {
     val slot = dueWaterSlot(minute, start, end, p.waterInterval, last, ml >= w.goal)
     val next = nextWaterSlot(minute, start, end, p.waterInterval, last, ml >= w.goal)
     val body = ctx.getString(R.string.n_water_body, fmtMl(ml), fmtMl(w.goal)) +
-        (last?.let { " · " + ctx.getString(R.string.n_water_last, fmtT(hhmm(it))) } ?: "")
+        (last?.let { " · " + ctx.getString(R.string.n_water_last, fmtMin(ctx, it)) } ?: "")
     listOfNotNull(slot, next).distinct().map { s -> Notice("w:$d:$s", Kind.Water, s, d, ctx.getString(R.string.n_water_title), body, WATER_ID) }
 }
 
@@ -115,7 +115,7 @@ const val HABIT_LATE_BY = 180
 private suspend fun habitNotices(x: Day): List<Notice> = with(x) {
     plan.habits.filter { it.remind && it.time != null && !HabitRepo.doneHabit(it, d) }.mapNotNull { h ->
         val at = tmin(h.time) ?: return@mapNotNull null
-        Notice("h:${h.id}:$d:${h.time}", Kind.Habit, at, d, "${h.icon} ${h.name}", ctx.getString(R.string.n_habit_body, fmtT(h.time)), h.id,
+        Notice("h:${h.id}:$d:${h.time}", Kind.Habit, at, d, "${h.icon} ${h.name}", ctx.getString(R.string.n_habit_body, fmtT(ctx, h.time)), h.id,
             lateBy = HABIT_LATE_BY)
     }
 }
@@ -132,20 +132,34 @@ private fun taskNotices(x: Day): List<Notice> = with(x) {
     openTasks.filter { !it.done && it.notify && it.time != null && taskDueOn(it, ad, adw) }.mapNotNull { t ->
         val at = tmin(t.time) ?: return@mapNotNull null
         if (night != (at < dayEnd)) return@mapNotNull null
-        Notice("t:${t.id}:$ad:${t.time}", Kind.Task, at, d, "⏰ ${t.title}", ctx.getString(R.string.n_task_body, fmtT(t.time)), t.id)
+        Notice("t:${t.id}:$ad:${t.time}", Kind.Task, at, d, "⏰ ${t.title}", ctx.getString(R.string.n_task_body, fmtT(ctx, t.time)), t.id)
     }
 }
 
-/** Medicine doses not taken yet. */
+/** Marks a medicine dose that was due but not shown (held by quiet hours), so it still comes after midnight. */
+fun heldKey(key: String) = "held:$key"
+
+/**
+ * Medicine doses not taken yet. Also yesterday's doses that were never shown because quiet hours held them back or
+ * a snooze ran past midnight: they come once quiet hours end or the snooze is over, and their Taken button marks
+ * yesterday. Before, a 23:30 dose held until morning, or snoozed at 23:50, was never shown at all (F-REM-01).
+ */
 private suspend fun medicineNotices(x: Day): List<Notice> = with(x) {
     val dao = Repo.dao; val out = mutableListOf<Notice>()
+    val y = date.minusDays(1).toString()
+    val shown = dao.notified().map { it.key }.toSet(); val snoozed = dao.snoozes().map { it.key }.toSet()
     dao.medsOnce().filter { it.enabled }.forEach { m ->
         dao.timesOf(m.id).forEach { tm ->
             val at = tmin(tm) ?: return@forEach
             if (!MedicineRepo.doseTaken(m.id, tm, d))
                 out += Notice(MedicineRepo.medNotifKey(m.id, d, tm), Kind.Med, at, d, "💊 ${m.name}",
-                    listOf(m.dose, fmtT(tm)).filter { it.isNotBlank() }.joinToString(" · "), MedicineRepo.doseKey(m.id, tm),
+                    listOf(m.dose, fmtT(ctx, tm)).filter { it.isNotBlank() }.joinToString(" · "), MedicineRepo.doseKey(m.id, tm),
                     ringsInQuiet = m.overrideQuiet)
+            val yk = MedicineRepo.medNotifKey(m.id, y, tm)
+            if (yk !in shown && (yk in snoozed || heldKey(yk) in shown) && !MedicineRepo.doseTaken(m.id, tm, y))
+                out += Notice(yk, Kind.Med, 0, y, "💊 ${m.name}",
+                    listOf(m.dose, ctx.getString(R.string.n_med_yesterday, fmtT(ctx, tm))).filter { it.isNotBlank() }.joinToString(" · "),
+                    MedicineRepo.doseKey(m.id, tm), ringsInQuiet = m.overrideQuiet)
         }
     }
     out
@@ -158,7 +172,7 @@ private fun routineNotices(x: Day): List<Notice> = with(x) {
         val its = steps.filter { it.momentId == m.id }; val mins = totalMinutes(its.map { Step(it.id, it.minutes) })
         val body = ctx.resources.getQuantityString(R.plurals.n_routine_things, its.size, its.size) +
             (mins?.let { ctx.getString(R.string.n_routine_min, it) } ?: "") +
-            (m.readyBy?.let { ctx.getString(R.string.n_routine_ready, fmtT(hhmm(it))) } ?: "")
+            (m.readyBy?.let { ctx.getString(R.string.n_routine_ready, fmtMin(ctx, it)) } ?: "")
         // "Going to sleep" is at the sleep time, the first quiet minute: it may ring then, for 30 minutes (F-REM-05)
         val bedtime = m.mkey == "sleep"
         Notice("r:${m.id}:$d:${hhmm(at)}", Kind.Routine, at, d, "${m.icon} ${m.name}", body, m.id, lateBy = if (bedtime) 30 else 120,
@@ -175,11 +189,11 @@ private fun lateNotice(x: Day): Notice? = with(x) {
     val its = steps.filter { it.momentId == m.id }.sortedBy { it.sortOrder }.map { Step(it.id, it.minutes, it.id in ck, it.id in sk) }
     if (totalMinutes(its) == null) return null
     val late = lateBy(its, minute, readyBy) ?: 0
-    // from this minute on, finishing on time is no longer possible; from the wrapped late figure, so a Ready by just
-    // after midnight isn't "late" at 23:50 (TC-RUN-012)
-    val lateAt = (minute - late).coerceIn(0, 1439)
-    Notice("late:${m.id}:${a.startedAt}", Kind.Late, lateAt.coerceAtLeast(0), d, ctx.getString(R.string.n_late_title, m.name),
-        ctx.getString(R.string.n_late_body, late.coerceAtLeast(1), fmtT(hhmm(readyBy))), m.id, color = m.color)
+    // the first minute it is late: finishing exactly at Ready by is on time, so not "About 1 min behind" (F-REM-18);
+    // from the wrapped late figure, so a Ready by just after midnight isn't "late" at 23:50 (TC-RUN-012)
+    val lateAt = (minute - late + 1).coerceIn(0, 1439)
+    Notice("late:${m.id}:${a.startedAt}", Kind.Late, lateAt, d, ctx.getString(R.string.n_late_title, m.name),
+        ctx.getString(R.string.n_late_body, late.coerceAtLeast(1), fmtMin(ctx, readyBy)), m.id, color = m.color)
 }
 
 /** The morning briefing, the evening wrap-up, and habits left before bed (which replaces the wrap-up when both are due). */
@@ -216,8 +230,8 @@ private suspend fun briefing(ctx: Context, p: Prefs, date: LocalDate, kind: Stri
     if (BriefPart.Routine in p.morningParts) {
         routines.filter { routinePlanned(it, dw, kind) && it.mkey != "wake" }.minByOrNull { it.usualTime ?: NO_TIME }?.let { m ->
             val mins = totalMinutes(items.filter { it.momentId == m.id }.map { Step(it.id, it.minutes) })
-            lines += m.icon + " " + (if (mins != null) ctx.getString(R.string.n_brief_first_min, m.name, fmtT(hhmm(m.usualTime!!)), mins)
-                else ctx.getString(R.string.n_brief_first, m.name, fmtT(hhmm(m.usualTime!!))))
+            lines += m.icon + " " + (if (mins != null) ctx.getString(R.string.n_brief_first_min, m.name, fmtMin(ctx, m.usualTime!!), mins)
+                else ctx.getString(R.string.n_brief_first, m.name, fmtMin(ctx, m.usualTime!!)))
         }
     }
     if (BriefPart.Tasks in p.morningParts) {
@@ -232,7 +246,7 @@ private suspend fun briefing(ctx: Context, p: Prefs, date: LocalDate, kind: Stri
     }
     if (BriefPart.Meds in p.morningParts) {
         val doses = dao.medsOnce().filter { it.enabled }.flatMap { m -> dao.timesOf(m.id) }.sorted()
-        if (doses.isNotEmpty()) lines += "💊 " + ctx.resources.getQuantityString(R.plurals.n_brief_meds, doses.size, doses.size, fmtT(doses.first()))
+        if (doses.isNotEmpty()) lines += "💊 " + ctx.resources.getQuantityString(R.plurals.n_brief_meds, doses.size, doses.size, fmtT(ctx, doses.first()))
     }
     return lines.joinToString("\n").ifEmpty { ctx.getString(R.string.n_brief_nothing) }
 }
@@ -256,11 +270,16 @@ internal suspend fun dueNow(ctx: Context, p: Prefs, now: LocalDateTime, plan: Li
     val quiet = isQuiet(p, minute, woke, nowMs)
     // a Before bed you put off with "In 15 min" comes back even if quiet hours have begun: you asked for it (F-REM-04)
     fun rings(n: Notice) = !quiet || n.ringsInQuiet || (n.kind == Kind.BeforeBed && n.key in snoozes)
-    val due = plan.filter { n -> n.at <= minute && (n.lateBy == null || minute - n.at <= n.lateBy) && n.key !in shown &&
+    // still worth showing: within its limit, or a snooze that ended within it. A habit snoozed past its 3-hour limit
+    // used to be gone for good (F-REM-11)
+    fun inTime(n: Notice) = n.lateBy == null || minute - n.at <= n.lateBy ||
+        snoozes[n.key]?.let { nowMs - it <= n.lateBy * 60_000L } == true
+    val due = plan.filter { n -> n.at <= minute && inTime(n) && n.key !in shown &&
         (snoozes[n.key]?.let { nowMs >= it } ?: true) && rings(n) }
     val water = due.filter { it.kind == Kind.Water }.maxByOrNull { it.at }
     val bed = due.find { it.kind == Kind.BeforeBed }
-    val skipped = due.filter { bed != null && it.kind == Kind.WrapUp }
+    // Before bed wins over the wrap-up, also when the wrap-up time is later: it used to replace "Not done today" (F-REM-17)
+    val skipped = due.filter { it.kind == Kind.WrapUp && (bed != null || "bed:${it.date}" in shown) }
     return due.filter { it.kind != Kind.Water && it !in skipped }.plus(listOfNotNull(water)) to skipped
 }
 
@@ -274,9 +293,12 @@ private suspend fun runRemindersLocked(ctx: Context, now: LocalDateTime) {
     val p = SettingsRepo.current(); val minute = now.hour * 60 + now.minute; val nowMs = nowMs()
     var posted = 0
     if (p.notifications) {   // reminders off: nothing to plan or post (P6)
-        val (post, skip) = dueNow(ctx, p, now, planDay(ctx, now))
+        val plan = planDay(ctx, now)
+        val (post, skip) = dueNow(ctx, p, now, plan)
         // a wrap-up skipped for Before bed is done for the day: it must not come back at the next pass (TC-REM-074)
         skip.forEach { Repo.dao.putNotified(Notified(it.key, nowMs)) }
+        // a medicine dose due but not shown (quiet hours) is remembered, so it still comes after midnight (F-REM-01)
+        plan.filter { it.kind == Kind.Med && it.at <= minute && it !in post }.forEach { Repo.dao.putNotified(Notified(heldKey(it.key), nowMs)) }
         // posted only by the pass that records it first (insert if not there): never twice (F-REM-07)
         post.forEach { n -> if (Repo.dao.claimNotified(Notified(n.key, nowMs)) != -1L) { Notifier.post(ctx, n); posted++ } }
     }

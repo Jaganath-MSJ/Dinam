@@ -25,6 +25,7 @@
     <string name="n_tomorrow">Tomorrow</string>
     <string name="n_open">Open</string>
     <string name="n_taken">Taken</string>
+    <string name="n_med_yesterday">yesterday %s</string>
     <string name="n_start">Start</string>
     <string name="n_not_today">Not today</string>
     <plurals name="n_routine_things"><item quantity="one">%d thing to check</item><item quantity="other">%d things to check</item></plurals>

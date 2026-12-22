@@ -35,6 +35,9 @@ object A {
 }
 
 /** What a tap on a notification opens in the app (MainActivity reads the "open" extra). */
+/** The extra naming the notification an "open the app" button removes (see [Notifier.open]). */
+const val DISMISS_EXTRA = "dismiss"
+
 object Open {
     const val TODAY = "today"; const val WRAP = "wrap"; const val RUNNER = "runner"; const val KIND = "kind"
     const val TASK = "task"; const val NEXT = "next"; const val NEW_TASK = "new_task"
@@ -67,11 +70,12 @@ object Notifier {
     }
 
     /** Opens the app: [open] is one of [Open]; [routine] starts that routine; [arg] e.g. the date for the kind sheet. */
-    fun open(ctx: Context, open: String = Open.TODAY, routine: String = "", arg: String = ""): PendingIntent {
-        // through the pass-through activity, which vouches for the intent (TC-SEC-004)
+    fun open(ctx: Context, open: String = Open.TODAY, routine: String = "", arg: String = "", dismiss: String = ""): PendingIntent {
+        // through the pass-through activity, which vouches for the intent (TC-SEC-004). [dismiss]: the key of the
+        // notification to remove on the way: a button that opens the app doesn't remove it by itself (F-REM-10)
         val i = Intent(ctx, com.dinam.app.widget.OpenShortcutActivity::class.java).putExtra("open", open).putExtra("moment", routine).putExtra("arg", arg)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return PendingIntent.getActivity(ctx, (open + routine + arg).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            .putExtra(DISMISS_EXTRA, dismiss).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return PendingIntent.getActivity(ctx, (open + routine + arg + dismiss).hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     private fun builder(ctx: Context, channel: String) = NotificationCompat.Builder(ctx, channel)
@@ -85,8 +89,12 @@ object Notifier {
         n.color?.let { runCatching { b.setColor(it.toColorInt()); b.setColorized(false) } }
         val snooze = { minutes: Int -> b.addAction(0, ctx.getString(R.string.n_snooze), action(ctx, A.SNOOZE, n.key, n.date, n.ref, minutes)) }
         when (n.kind) {
-            Kind.Water -> { b.addAction(0, ctx.getString(R.string.n_add_glass, fmtMl(SettingsRepo.current().glassMl)), action(ctx, A.WATER,
-                n.key, n.date)); snooze(30) }
+            Kind.Water -> {
+                // the button adds exactly the amount it shows (F-REM-25); the key and day let [relabelWater] redraw it
+                val ml = SettingsRepo.current().glassMl
+                b.addAction(0, ctx.getString(R.string.n_add_glass, fmtMl(ml)), action(ctx, A.WATER, n.key, n.date, minutes = ml)); snooze(30)
+                b.addExtras(android.os.Bundle().apply { putString(EXTRA_KEY, n.key); putString(EXTRA_DATE, n.date) })
+            }
             Kind.Habit -> { b.addAction(0, ctx.getString(R.string.n_done), action(ctx, A.HABIT, n.key, n.date, n.ref)); snooze(15) }
             Kind.Med -> {
                 val snoozeMin = Repo.dao.medsOnce().find { n.ref.startsWith(it.id + "@") }?.snoozeMin ?: 10
@@ -106,16 +114,16 @@ object Notifier {
             }
             Kind.Late -> b.setContentIntent(open(ctx, Open.RUNNER))
             Kind.Briefing -> {
-                b.addAction(0, ctx.getString(R.string.n_see_day), open(ctx))
-                if (SettingsRepo.current().dayTypesOn) b.addAction(0, ctx.getString(R.string.n_change_day), open(ctx, Open.KIND, arg = n.date))
+                b.addAction(0, ctx.getString(R.string.n_see_day), open(ctx, dismiss = n.key))
+                if (SettingsRepo.current().dayTypesOn) b.addAction(0, ctx.getString(R.string.n_change_day), open(ctx, Open.KIND, arg = n.date, dismiss = n.key))
             }
             Kind.WrapUp -> {
-                b.addAction(0, ctx.getString(R.string.n_wrap_button), open(ctx, Open.WRAP)).setContentIntent(open(ctx, Open.WRAP))
+                b.addAction(0, ctx.getString(R.string.n_wrap_button), open(ctx, Open.WRAP, dismiss = n.key)).setContentIntent(open(ctx, Open.WRAP))
                 b.addAction(0, ctx.getString(R.string.n_not_tonight), action(ctx, A.DISMISS, n.key, n.date))
             }
             Kind.BeforeBed -> {
                 if (n.single != null) b.addAction(0, ctx.getString(R.string.n_done), action(ctx, A.HABIT, n.key, n.date, n.single))
-                else b.addAction(0, ctx.getString(R.string.n_open), open(ctx))
+                else b.addAction(0, ctx.getString(R.string.n_open), open(ctx, dismiss = n.key))
                 b.addAction(0, ctx.getString(R.string.n_in_15), action(ctx, A.BED_LATER, n.key, n.date, minutes = 15))
                 b.addAction(0, ctx.getString(R.string.n_not_today), action(ctx, A.DISMISS, n.key, n.date))
             }
@@ -128,6 +136,32 @@ object Notifier {
     }
 
     fun cancel(ctx: Context, key: String) = NotificationManagerCompat.from(ctx).cancel(nid(key))
+
+    private const val EXTRA_KEY = "df_key"; private const val EXTRA_DATE = "df_date"
+
+    /**
+     * After the glass size changes: a water reminder still showing gets the new amount on its button, so "+250 ml"
+     * never adds 500 ml (F-REM-25). Nothing showing: nothing to do.
+     */
+    suspend fun relabelWater(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        val sbn = runCatching { nm.activeNotifications.firstOrNull { it.id == WATER_NOTIF_ID } }.getOrNull() ?: return
+        val key = sbn.notification.extras.getString(EXTRA_KEY) ?: return
+        val date = sbn.notification.extras.getString(EXTRA_DATE) ?: return
+        val ml = SettingsRepo.current().glassMl
+        val add = android.app.Notification.Action.Builder(null as android.graphics.drawable.Icon?,
+            ctx.getString(R.string.n_add_glass, fmtMl(ml)), action(ctx, A.WATER, key, date, minutes = ml)).build()
+        val rest = sbn.notification.actions?.drop(1)?.toTypedArray() ?: emptyArray()
+        val b = android.app.Notification.Builder.recoverBuilder(ctx, sbn.notification).setActions(add, *rest).setOnlyAlertOnce(true)
+        notify(ctx, WATER_NOTIF_ID, b.build())
+    }
+
+    /** Android shows nothing from Dinam, or nothing on [channel]: turned off for the app or for that channel (F-REM-12). */
+    fun blocked(ctx: Context, channel: String? = null): Boolean {
+        if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return true
+        val ch = channel?.let { ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(it) } ?: return false
+        return ch.importance == NotificationManager.IMPORTANCE_NONE
+    }
 
     /**
      * The running routine on the lock screen (RELEASE_1.1.0 §4): name, n of m, the current step with minutes, on time
@@ -150,9 +184,9 @@ object Notifier {
         val lines = listOfNotNull(
             curItem?.let { c -> c.minutes?.let { ctx.getString(R.string.n_run_now_min, c.text, it) } ?: ctx.getString(R.string.n_run_now, c.text) }
                 ?: ctx.getString(R.string.n_run_all_ticked),
-            when { late == null -> m.readyBy?.let { ctx.getString(R.string.n_run_ready_by, fmtMin(it)) }
+            when { late == null -> m.readyBy?.let { ctx.getString(R.string.n_run_ready_by, fmtMin(ctx, it)) }
                 late > 0 -> ctx.getString(R.string.n_run_late, late)
-                else -> ctx.getString(R.string.n_run_on_time, fmtMin(eta(steps, now))) })
+                else -> ctx.getString(R.string.n_run_on_time, fmtMin(ctx, eta(steps, now))) })
         val b = builder(ctx, CH_RUNNING).setColor(color).setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
             .setContentTitle("${m.icon} ${m.name} · " + ctx.getString(R.string.n_run_progress, ck.size, its.size))
             .setContentText(lines.joinToString(" · ")).setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
