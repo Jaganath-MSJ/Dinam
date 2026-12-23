@@ -90,12 +90,12 @@ class ScoreTest {
         assertEquals(50, score(routines = ms, doneRoutines = setOf("wake")).pct)
     }
 
-    @Test fun routineDayRollsOverAt4am() {
+    @Test fun routineDayRollsOverAtMidnight() {   // decided 23 Dec 2026, F-DAT-14 (it was 4 am)
         fun at(date: String, h: Int, m: Int) = startOfDayMs(date) + (h * 60 + m) * 60_000L
-        assertEquals("2026-11-16", routineDay(at("2026-11-17", 0, 30)))
-        assertEquals("2026-11-16", routineDay(at("2026-11-17", 3, 59)))
-        assertEquals("2026-11-17", routineDay(at("2026-11-17", 4, 0)))
+        assertEquals("2026-11-16", routineDay(at("2026-11-16", 23, 59)))
+        assertEquals("2026-11-17", routineDay(at("2026-11-17", 0, 0)))
+        assertEquals("2026-11-17", routineDay(at("2026-11-17", 3, 59)))
         assertEquals("2026-11-17", routineDay(at("2026-11-17", 23, 30)))
-        assertEquals(1, routineDow(at("2026-11-17", 1, 0)))   // still Monday
+        assertEquals(2, routineDow(at("2026-11-17", 1, 0)))   // Tuesday
     }
 }

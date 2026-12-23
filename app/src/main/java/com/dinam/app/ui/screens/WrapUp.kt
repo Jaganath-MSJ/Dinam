@@ -25,13 +25,17 @@ import com.dinam.app.ui.design.*
  */
 @Composable
 fun WrapUpScreen(vm: Vm) {
-    val today = vm.appDate(); val tomorrow = today.plusDays(1)
+    // the day the page was opened for: saved after midnight, it still wraps up that day, not the new one (F-TOD-13)
+    val today = androidx.compose.runtime.saveable.rememberSaveable(saver = androidx.compose.runtime.saveable.Saver<java.time.LocalDate, String>(
+        { it.toString() }, { java.time.LocalDate.parse(it) })) { vm.appDate() }
+    val tomorrow = today.plusDays(1)
     val sc = vm.scoreOn(today); val w = vm.water(); val ml = vm.habitValue(WATER_ID, today)
     val hs = vm.habitsOn(today).filter { !vm.habitDone(it, today) }
     val (o, t) = vm.tasksToday(); val ts = o + t
     val rs = vm.routinesOn(today).filter { !vm.routineDone(it.id, today) && it.mkey != "sleep" }
     val n = hs.size + ts.size + rs.size
-    var plan by remember { mutableStateOf(listOf("", "", "")) }
+    // kept through a font-size or dark-mode change (F-TOD-13)
+    var plan by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(listOf("", "", "")) }
     val moved = stringResource(R.string.wrap_moved); val doneMsg = stringResource(R.string.task_done_toast); val wrapped = stringResource(R.string.wrap_wrapped)
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = 110.dp)) {
@@ -93,7 +97,7 @@ fun WrapUpScreen(vm: Vm) {
             if (finished) return@DfButton
             finished = true
             val lines = plan
-            vm.act { TaskRepo.saveTomorrowPlan(lines); DayRepo.wrapUp(today.toString()) }; vm.say(wrapped)
+            vm.act { TaskRepo.saveTomorrowPlan(lines, tomorrow.toString()); DayRepo.wrapUp(today.toString()) }; vm.say(wrapped)
             // the page stays a moment, so a quick second tap lands on this button (ignored), not on what's under it
             // (the runner's Good night, the tab bar)
             scope.launch { kotlinx.coroutines.delay(350); vm.nav.close(Route.WrapUp) }

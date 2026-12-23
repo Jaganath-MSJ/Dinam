@@ -41,7 +41,7 @@ data class TodayPlan(
 }
 
 /**
- * Today ([day], the app day, which ends at [ROUTINE_DAY_ENDS_AT_HOUR]) at clock minute [minute].
+ * Today ([day], the app day, which ends at midnight) at clock minute [minute].
  *
  * @param kind the day's kind (null = day types off)
  * @param tasks the tasks in play (at least every open one); finished ones are only used for the score
@@ -60,8 +60,7 @@ fun todayPlan(
     val d = day.toString(); val dw = dowOf(day)
     val routines = routines.filter { routinePlanned(it, dw, kind, it.id in skipped) }.sortedBy { it.usualTime ?: NO_TIME }
     val open = routines.filter { it.id !in doneRoutines }
-    // before 4 am it is still the evening before: 01:00 counts as 25:00, so evening routines stay ahead
-    val now = minute + if (minute < ROUTINE_DAY_ENDS_AT_HOUR * 60) 1440 else 0
+    val now = minute   // the day ends at midnight (F-DAT-14)
     val next = open.find { it.id == runningId } ?: open.find { (it.usualTime ?: NO_TIME) >= now - 60 } ?: open.firstOrNull()
     val onToday = tasks.filter { taskOnToday(it, d, dw) }
     val overdue = onToday.filter { it.date != null && it.date < d }.sortedWith(compareBy({ it.date }, { com.dinam.app.tmin(it.time) ?: NO_TIME }))

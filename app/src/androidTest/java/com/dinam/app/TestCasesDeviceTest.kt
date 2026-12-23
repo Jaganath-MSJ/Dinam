@@ -182,11 +182,12 @@ class TestCasesDeviceTest {
         assertNotNull(dao.routine("m-home")); assertEquals(5, dao.stepsOf("m-home").size)
     }
 
-    @Test fun run041_goingToSleepStartedAfterMidnightCountsForTheEveningAndStartsSleep() = runBlocking {
+    // the day ends at midnight (F-DAT-14): Going to sleep after midnight counts for the new day, and still starts sleep
+    @Test fun run041_goingToSleepStartedAfterMidnightCountsForTheNewDayAndStartsSleep() = runBlocking {
         val day = LocalDate.now().minusDays(3)
         atDay(day.plusDays(1), 0, 30); RoutineRepo.startRoutine("m-sleep")
         atDay(day.plusDays(1), 0, 45); RoutineRepo.finishRoutine()
-        assertEquals(day.toString(), dao.runsOnce().single { it.momentId == "m-sleep" }.date)
+        assertEquals(day.plusDays(1).toString(), dao.runsOnce().single { it.momentId == "m-sleep" }.date)
         assertTrue(SettingsRepo.current().sleeping); assertNull(dao.activeOnce())
     }
 
@@ -299,16 +300,15 @@ class TestCasesDeviceTest {
 
     // ── Fixes of Dec 2026 ──
 
-    /** Decided Dec 2026: a time before 4 am is the end of its app day (TC-REM-044). */
+    /** A daily task at 1:00 reminds at 1:00 on its own day (TC-REM-044; the day ends at midnight, F-DAT-14). */
     @Test fun rem044_aDailyTaskAt1amRemindsAt1amAndNotLate() = runBlocking {
         val day = LocalDate.parse(routineDay())
         SettingsRepo.store.quietSleep(false)   // 1:05 is in the default quiet hours, which hold it until the morning
         dao.putTask(Task("n", "Night check", TaskKind.Note, day.toString(), "01:00", null, Repeat.Daily, true, false, null, nowMs(), 0))
-        atDay(day.plusDays(1), 1, 5); runReminders(ctx, nowLocal())
-        assertTrue("reminded at 1:05: ${keys()}", "t:n:$day:01:00" in keys())
-        dao.wipeNotified()
+        atDay(day.plusDays(1), 1, 5); DayRepo.rollDay(); runReminders(ctx, nowLocal())
+        assertTrue("reminded at 1:05: ${keys()}", "t:n:${day.plusDays(1)}:01:00" in keys())
         atDay(day.plusDays(1), 4, 15); runReminders(ctx, nowLocal())
-        assertTrue("no late reminder after 4 am: ${keys()}", keys().none { it.startsWith("t:n:") })
+        assertEquals("sent once, not again: ${keys()}", 1, keys().count { it.startsWith("t:n:") })
     }
 
     @Test fun tod045_snoozingADoseFromTodayClearsItsNotification() = runBlocking {

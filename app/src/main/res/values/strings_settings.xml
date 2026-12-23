@@ -31,6 +31,7 @@
     <string name="pf_sleep">Sleep time</string>
     <string name="pf_note">These set the ends of the day arc, the times of \"I woke up\" and \"Going to sleep\", and your quiet hours.</string>
     <string name="pf_sleep_midnight">The sleep time must be before midnight.</string>
+    <string name="me_wrap_noon">The wrap-up time must be between noon and midnight.</string>
     <string name="pf_same">The wake-up and sleep times can\'t be the same.</string>
 
     <!-- Morning and evening -->

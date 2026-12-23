@@ -39,6 +39,7 @@
     <string name="medicine">Medicine</string>
     <string name="manage">Manage</string>
     <string name="med_none_due">No medicine due right now.</string>
+    <string name="med_missed_at">Missed, %s</string>
     <string name="med_snooze">Snooze</string>
     <string name="med_taken">Taken</string>
     <string name="med_taken_toast">%s taken</string>
@@ -67,7 +68,7 @@
     <string name="task_when_at">When at %s</string>
     <string name="task_ring_desc" tools:ignore="PluralsCandidate">%1$s: checklist, %2$d of %3$d ticked. Open it</string>
     <string name="task_done_toast">Task done</string>
-    <string name="checklist_done_toast">Checklist done</string>
+    <string name="task_tick_on_day">You can tick this on %s.</string>
     <string name="wrap_title">Wrap up your day</string>
     <plurals name="wrap_left">
         <item quantity="one">%d thing left. Tick or move it, then plan tomorrow</item>
@@ -105,6 +106,7 @@
     <string name="fix_done_desc">%s done</string>
     <string name="fix_not_changed">Tasks, sleep and work aren\'t changed here.</string>
     <string name="fix_saved">Yesterday fixed</string>
+    <string name="fix_locked">That day ended at midnight, so it can no longer be changed.</string>
 
     <!-- Habit sheet -->
     <string name="habit_new">New habit</string>
@@ -152,6 +154,7 @@
     <string name="routines_places">Places</string>
     <string name="routines_most_used">Most used first</string>
     <string name="routines_none_match">No routines match.</string>
+    <string name="routines_no_daily">No daily routines yet.</string>
     <string name="routines_no_places">No places yet.</string>
     <string name="routines_new">New routine</string>
     <plurals name="routine_things"><item quantity="one">%d thing</item><item quantity="other">%d things</item></plurals>
@@ -160,6 +163,7 @@
     <string name="routine_edit_desc">Edit %s</string>
     <string name="routine_paused">Paused</string>
     <string name="routine_skipped_today">Skipped today</string>
+    <string name="routine_unskip">Undo skip</string>
     <string name="routine_not_today">Not scheduled today</string>
     <string name="routine_paused_kind">Paused today (%s day)</string>
     <string name="routine_new">New routine</string>

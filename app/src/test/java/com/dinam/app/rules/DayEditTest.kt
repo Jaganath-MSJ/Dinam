@@ -11,8 +11,10 @@ class DayEditTest {
     @Test fun at11pmOnTuesdayMondayCanBeFixed() =
         assertTrue(canEditDay(monday, LocalDateTime.of(2026, 11, 24, 23, 0)))
 
-    @Test fun at3amOnWednesdayItIsStillTuesday() =
-        assertTrue(canEditDay(monday, LocalDateTime.of(2026, 11, 25, 3, 0)))
+    @Test fun atMidnightOnWednesdayMondayIsLocked() {   // the day ends at midnight (F-DAT-14; it was 4 am)
+        assertTrue(canEditDay(monday, LocalDateTime.of(2026, 11, 24, 23, 59)))
+        assertFalse(canEditDay(monday, LocalDateTime.of(2026, 11, 25, 0, 0)))
+    }
 
     @Test fun at5amOnWednesdayMondayIsLocked() {
         assertFalse(canEditDay(monday, LocalDateTime.of(2026, 11, 25, 5, 0)))

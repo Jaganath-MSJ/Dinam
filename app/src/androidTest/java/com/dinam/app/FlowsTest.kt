@@ -108,6 +108,61 @@ class FlowsTest {
         compose.waitUntil(UI_WAIT_MS) { runBlocking { Repo.dao.edit(y) } != null }
     }
 
+    /** F-DAT-14: the day ends at midnight; Fix yesterday opened before it and saved after it changes nothing. */
+    @Test fun fixYesterdayLocksAtMidnight() {
+        val y = LocalDate.parse(routineDay()).minusDays(1).toString()
+        tab("Progress"); waitText("Day")
+        compose.onNodeWithContentDescription("Earlier").performClick()
+        click("Edit")
+        waitText("Fix yesterday")
+        compose.onNodeWithContentDescription("Stretch done").performClick()
+        val midnight = LocalDate.parse(routineDay()).plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val before = AppClock.now; AppClock.now = { midnight + 60_000L }
+        try {
+            click("Save")
+            waitText("That day ended at midnight")
+            assertEquals(0, runBlocking { HabitRepo.logVal(y, "stretch") })
+            assertNull(runBlocking { Repo.dao.edit(y) })
+        } finally { AppClock.now = before }
+    }
+
+    /** F-TOD-08: Today's Medicine card marks a dose from hours ago as missed (Taken only); one due soon keeps Snooze. */
+    @Test fun medicineCardMarksMissedDoses() {
+        val now = nowMin()
+        org.junit.Assume.assumeTrue("needs room for both doses today", now in 125..1400)
+        runBlocking {
+            MedicineRepo.save(Medicine("m1", "Iron", "", 10, overrideQuiet = false, enabled = true, createdAt = 0),
+                listOf(hhmm(now - 120), hhmm(now + 30)))
+        }
+        waitText("Missed")
+        compose.waitUntil(UI_WAIT_MS) { compose.onAllNodesWithText("Snooze").fetchSemanticsNodes().size == 1 }
+        assertEquals("both doses listed", 2, compose.onAllNodesWithText("Taken").fetchSemanticsNodes().size)
+    }
+
+    /** F-PLN-04: ticking a daily task on a day still to come doesn't touch today's tick. */
+    @Test fun aRepeatingTaskCantBeTickedOnALaterDay() {
+        val today = LocalDate.parse(routineDay())
+        org.junit.Assume.assumeTrue("tomorrow in this week's strip", today.dayOfWeek != java.time.DayOfWeek.SUNDAY)
+        runBlocking { dao.putTask(Task("d1", "Water plants", TaskKind.Note, today.toString(), null, null, Repeat.Daily, false, true,
+            nowMs(), nowMs(), 0)) }
+        tab("Plan"); waitText("Plan")
+        val tm = today.plusDays(1)
+        compose.onAllNodesWithText("${tm.dayOfMonth}").onFirst().performClick()
+        waitText("Water plants")
+        compose.onAllNodesWithContentDescription("Water plants", substring = true).onFirst().performClick()
+        waitText("You can tick this on")
+        assertTrue("today's tick kept", runBlocking { dao.task("d1")!!.done })
+    }
+
+    /** F-PLN-17: a search with no match says so once, without "No places yet". */
+    @Test fun routinesSearchWithNoMatch() {
+        tab("Routines"); waitText("Places")
+        compose.onNodeWithContentDescription("Search routines", substring = true, ignoreCase = true).performTextInput("zzz")
+        waitText("No routines match")
+        assertEquals(1, compose.onAllNodesWithText("No routines match", substring = true).fetchSemanticsNodes().size)
+        assertTrue(compose.onAllNodesWithText("No places yet", substring = true).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test fun changeTodaysKindOfDay() {
         runBlocking { DayTypesRepo.applyPreset("office") }
         val today = LocalDate.parse(routineDay())

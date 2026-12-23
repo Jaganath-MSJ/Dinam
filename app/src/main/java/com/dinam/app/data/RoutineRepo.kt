@@ -99,6 +99,8 @@ object RoutineRepo {
         val its = dao.stepsOnce().filter { it.momentId == m.id }; val ck = uncsv(a.checked); val now = nowMs()
         val run = RoutineRun(uid(), m.id, routineDay(now), now, ck.size, its.size, a.note)
         dao.putRun(run)
+        // done after "Not today": it counts after all (F-PLN-08)
+        dao.delSkip(m.id, run.date)
         its.filter { !ck.contains(it.id) }.forEachIndexed { i, x -> dao.putMissed(RunMissed(run.id, i, x.text)) }
         dao.putRoutine(m.copy(runs = m.runs + 1, lastRun = now))
         val pp = SettingsRepo.current()
@@ -172,6 +174,11 @@ object RoutineRepo {
         val keep = items.map { it.id }.toSet()
         dao.stepsOnce().filter { it.momentId == m.id && it.id !in keep }.forEach { dao.delStep(it.id) }
         items.forEachIndexed { i, it -> dao.putStep(it.copy(momentId = m.id, sortOrder = i)) }
+        // running or set aside: ticks and skips of removed steps go, or the runner said "5 of 4" (F-PLN-05)
+        listOfNotNull(dao.activeOnce()?.takeIf { it.momentId == m.id }, dao.activeRow(pausedId(m.id))).forEach { a ->
+            val ck = uncsv(a.checked).filter { it in keep }; val sk = uncsv(a.skipped).filter { it in keep }
+            if (ck.size != uncsv(a.checked).size || sk.size != uncsv(a.skipped).size) dao.putActive(a.copy(checked = csv(ck), skipped = csv(sk)))
+        }
         Repo.touch()
     }
     /** Deletes a routine and its checklist; returns what Undo needs. Its past runs stay, so past days don't change. */

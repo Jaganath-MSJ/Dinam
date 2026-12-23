@@ -99,7 +99,7 @@ fun KindChip(k: DayKind, onClick: (() -> Unit)?) {
 private fun DayArc(vm: Vm, date: LocalDate) {
     val p = vm.prefs.value; val c = Df.colors
     val wake = p.wakeMin; val sleep = p.sleepMin.let { if (it <= wake) it + 1440 else it }
-    val now = vm.minute.let { if (it < ROUTINE_DAY_ENDS_AT_HOUR * 60) it + 1440 else it }
+    val now = vm.minute
     val tOf = { m: Int -> ((m - wake).toFloat() / (sleep - wake)).coerceIn(0f, 1f) }
     val routines = vm.routinesOn(date); val next = vm.upNext(); val sc = vm.scoreOn(date)
     // the prototype's curve: P0 (20,100), P1 (160,-20), P2 (300,100) in a 320 × 92 box starting at y = 32
@@ -185,9 +185,8 @@ private fun KindLine(vm: Vm, date: LocalDate) {
 @Composable
 private fun WrapCard(vm: Vm, date: LocalDate) {
     val p = vm.prefs.value
-    val at = p.wrapUpMin
-    val now = vm.minute.let { if (it < ROUTINE_DAY_ENDS_AT_HOUR * 60) it + 1440 else it }
-    if (!p.wrapUpOn || p.wrappedOn == date.toString() || now < at) return
+    // the wrap-up time is between noon and midnight (Prefs.wrapUpMin), so a time after midnight can't show it all day (F-TOD-01)
+    if (!p.wrapUpOn || p.wrappedOn == date.toString() || vm.minute < p.wrapUpMin) return
     val left = vm.leftToday(date)
     DfCard(Modifier.padding(top = Space.m)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -290,11 +289,13 @@ private fun MedicineDue(vm: Vm) {
     ListCard {
         if (due.isEmpty()) Text(stringResource(R.string.med_none_due), style = Df.type.body, color = Df.colors.mut,
             modifier = Modifier.padding(vertical = Space.m))
-        due.forEachIndexed { i, (m, t) ->
-            DfListRow(m.name, subtitle = listOf(m.dose, fmtMinute(tmin(t))).filter { it.isNotBlank() }.joinToString(", "), divider = i < due.lastIndex,
+        due.forEachIndexed { i, (m, t, missed) ->
+            val time = fmtMinute(tmin(t)).let { if (missed) stringResource(R.string.med_missed_at, it) else it }
+            DfListRow(m.name, subtitle = listOf(m.dose, time).filter { it.isNotBlank() }.joinToString(", "), divider = i < due.lastIndex,
                 leading = { Emoji("💊") }, trailing = {
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                        DfButton(stringResource(R.string.med_snooze), { vm.act { MedicineRepo.snooze(MedicineRepo.medNotifKey(m.id, today(),
+                        // a missed dose: Taken only, snoozing it makes no sense
+                        if (!missed) DfButton(stringResource(R.string.med_snooze), { vm.act { MedicineRepo.snooze(MedicineRepo.medNotifKey(m.id, today(),
                             t), m.snoozeMin) } },
                             kind = DfButtonKind.Secondary)
                         DfButton(stringResource(R.string.med_taken), { vm.act { MedicineRepo.markTaken(m.id, t) }; vm.say(takenMsg.format(m.name)) })

@@ -41,13 +41,14 @@ class BugFixTest {
     @Before fun reset() = runBlocking { Repo.init(ctx); Repo.resetAll(); Repo.settle(); dao.wipeNotified(); nm.cancelAll() }
     @After fun realClock() { TestClock.reset() }
 
-    // ── B1: between midnight and 4 am everything is on the app day (the evening before) ──
+    // ── B1: the day ends at midnight (F-DAT-14, it was 4 am): from then everything is on the new day ──
     @Test fun at1amATickAndWaterCountOnTheDayTodayShows() = runBlocking {
         at(LocalTime.of(1, 0))
-        val appDay = routineDay(); assertEquals("1 am is still the evening before", appToday().minusDays(1).toString(), appDay)
+        val appDay = routineDay(); assertEquals("1 am is the new day", appToday().toString(), appDay)
         dao.putHabit(Habit("walk", "Walk", "🚶", "#fff", HabitType.Tick, 1, "", ALL_DAYS, null, false, 1))
         HabitRepo.tickHabit("walk")
-        assertEquals(1, HabitRepo.logVal(appDay, "walk")); assertEquals(0, HabitRepo.logVal(today(), "walk"))
+        assertEquals(1, HabitRepo.logVal(appDay, "walk"))
+        assertEquals("not the evening before", 0, HabitRepo.logVal(appToday().minusDays(1).toString(), "walk"))
         WaterRepo.addMl(250)
         assertEquals(250, WaterRepo.ml(appDay)); assertEquals(250, WaterRepo.ml())
     }
@@ -63,16 +64,16 @@ class BugFixTest {
         assertEquals("tomorrow = today's calendar date at 1 am", LocalDate.parse(appDay).plusDays(1).toString(), dao.task("t2")!!.date)
     }
 
-    @Test fun aDailyTaskReopensWhenTheAppDayEndsNotAtMidnight() = runBlocking {
+    @Test fun aDailyTaskReopensWhenTheAppDayEndsAtMidnight() = runBlocking {
         at(LocalTime.of(22, 0)); val evening = routineDay()
         dao.putTask(Task("d", "Floss", TaskKind.Note, evening, null, null, Repeat.Daily, false, false, null, nowMs(), 0))
         TaskRepo.toggleTask("d")
-        AppClock.now = { LocalDate.parse(evening).plusDays(1).atTime(1, 1).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+        AppClock.now = { LocalDate.parse(evening).atTime(23, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
         DayRepo.rollDay()
-        assertTrue("still done at 1 am: Today still shows that evening", dao.task("d")!!.done)
-        AppClock.now = { LocalDate.parse(evening).plusDays(1).atTime(4, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+        assertTrue("still done at 23:59", dao.task("d")!!.done)
+        AppClock.now = { LocalDate.parse(evening).plusDays(1).atTime(0, 1).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
         DayRepo.rollDay()
-        assertFalse("re-opened after 4 am", dao.task("d")!!.done)
+        assertFalse("re-opened after midnight (F-DAT-14)", dao.task("d")!!.done)
     }
 
     // ── B2: the daily roll doesn't add plan history ──

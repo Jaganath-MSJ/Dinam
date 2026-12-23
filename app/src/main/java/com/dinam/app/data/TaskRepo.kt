@@ -30,6 +30,9 @@ object TaskRepo {
     suspend fun markDone(t: Task, now: Long = nowMs()) {
         // dated with the app day, like everything on Today (B1)
         dao.putTask(t.copy(done = true, doneAt = now)); dao.putTaskDone(TaskDone(t.id, routineDay(now), now))
+        // a checklist marked done another way (bulk Done, a notification) has every item ticked: it used to stay
+        // "0 of 3", and ticking one item then reopened it (F-PLN-07)
+        if (t.kind == TaskKind.Checklist) dao.itemsOf(t.id).filter { !it.done }.forEach { dao.putItem(it.copy(done = true)) }
         Repo.clearReminders("t:${t.id}:")
     }
     /** Un-completing removes only the completion being undone (its day); earlier days stay in the history. */
@@ -56,29 +59,41 @@ object TaskRepo {
         if (t != null && t.kind == TaskKind.Checklist) {
             val all = dao.itemsOf(t.id)
             if (all.isNotEmpty() && all.all { it.done } && !t.done) { markDone(t); finished = true }
-            else if (all.any { !it.done } && t.done) markOpen(t)
+            // only unticking reopens it (F-PLN-07)
+            else if (i.done && t.done) markOpen(t)
         }
         Repo.touch(); finished
     }
     /** Saves a task and its checklist items ([items] in order). */
     suspend fun save(t: Task, items: List<TaskItem>) = Repo.tx {
-        dao.putTask(t)
+        val base = t
+        dao.putTask(base)
         val keep = items.map { it.id }.toSet()
         dao.itemsOf(t.id).filter { it.id !in keep }.forEach { dao.delItem(it.id) }
         items.forEachIndexed { i, it -> dao.putItem(it.copy(taskId = t.id, sortOrder = i)) }
+        // a checklist is done when every item is ticked: an added item reopens it, removing the last open item
+        // finishes it (F-PLN-07)
+        if (base.kind == TaskKind.Checklist && items.isNotEmpty()) {
+            val all = dao.itemsOf(t.id)
+            if (all.all { it.done } && !base.done) markDone(base) else if (all.any { !it.done } && base.done) markOpen(base)
+        }
         Repo.touch()
     }
     /** Deletes tasks and their items; returns what Undo needs. Completion history stays. */
     suspend fun delete(ids: Collection<String>): suspend () -> Unit {
         val ts = ids.mapNotNull { dao.task(it) }; val its = dao.itemsOf(ids.toList())
-        Repo.tx { ts.forEach { dao.delTask(it.id); dao.delItemsOf(it.id) } }; Repo.touch()
+        Repo.tx { ts.forEach { dao.delTask(it.id); dao.delItemsOf(it.id) } }
+        // its reminder goes too: it stayed in the shade, and its Done did nothing (F-PLN-16)
+        ts.forEach { Repo.clearReminders("t:${it.id}:") }
+        Repo.touch()
         return { Repo.tx { ts.forEach { dao.putTask(it) }; its.forEach { dao.putItem(it) } }; Repo.touch() }
     }
     /** Marks tasks done (bulk); returns what Undo needs. */
     suspend fun complete(ids: Collection<String>): suspend () -> Unit {
         val open = ids.mapNotNull { dao.task(it) }.filter { !it.done }
+        val items = dao.itemsOf(open.map { it.id })   // Undo puts the checklist ticks back as they were
         Repo.tx { open.forEach { markDone(it) } }; Repo.touch()
-        return { Repo.tx { open.forEach { o -> dao.task(o.id)?.let { markOpen(it) } } }; Repo.touch() }
+        return { Repo.tx { open.forEach { o -> dao.task(o.id)?.let { markOpen(it) } }; items.forEach { dao.putItem(it) } }; Repo.touch() }
     }
     /** Moves a one-off task to tomorrow (wrap-up); returns what Undo needs. */
     suspend fun moveToTomorrow(id: String): (suspend () -> Unit)? {
@@ -86,8 +101,8 @@ object TaskRepo {
         dao.putTask(t.copy(date = routineTomorrow())); Repo.touch()
         return { dao.putTask(t); Repo.touch() }
     }
-    suspend fun saveTomorrowPlan(lines: List<String>) {
-        val tm = routineTomorrow(); var order = (dao.maxTaskOrder() ?: 0) + 1
+    suspend fun saveTomorrowPlan(lines: List<String>, tm: String = routineTomorrow()) {
+        var order = (dao.maxTaskOrder() ?: 0) + 1
         lines.map { it.trim() }.filter { it.isNotEmpty() }.forEach {
             dao.putTask(Task(uid(), it, TaskKind.Note, tm, null, null, Repeat.None, false, false, null, nowMs(), order++))
         }

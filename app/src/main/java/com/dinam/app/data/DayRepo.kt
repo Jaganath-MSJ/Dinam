@@ -48,7 +48,8 @@ object DayRepo {
             // "done" means that day's goal, not today's (plan history)
             val h = history.habitOn(day, dao.habit(id), id) ?: return@forEach; val goal = if (h.type == HabitType.Count) h.goal else 1
             val v = HabitRepo.logVal(day, id)
-            if (on && v < goal) HabitRepo.setLog(day, id, goal) else if (!on && v >= goal) HabitRepo.setLog(day, id, 0)
+            val after = com.dinam.app.rules.fixedHabitValue(on, v, goal)
+            if (after != v) HabitRepo.setLog(day, id, after)
         }
         val runs = dao.runsOn(day)
         routines.forEach { (id, on) ->
@@ -57,7 +58,7 @@ object DayRepo {
             else if (mine.isEmpty()) {
                 val m = dao.routine(id) ?: return@forEach
                 val ts = startOfDayMs(day) + (m.usualTime ?: NOON) * 60_000L   // finished "at its usual time"
-                dao.putRun(RoutineRun(uid(), id, day, ts, 0, 0, ""))
+                dao.putRun(RoutineRun(uid(), id, day, ts, 0, FIXED_RUN, ""))
             }
         }
         if (kind != null) setKind(java.time.LocalDate.parse(day), 1, kind)
@@ -103,7 +104,7 @@ object DayRepo {
     /** (the app day moved on since the last roll, a task or checklist step was changed) */
     private suspend fun rollTasks(): Pair<Boolean, Boolean> {
         var changed = false
-        // the app day: repeating tasks re-open when Today moves on (4 am), not at midnight (B1)
+        // the app day: repeating tasks re-open when Today moves on, at midnight (B1, F-DAT-14)
         val t = routineDay(); val dw = routineDow()
         // a repeating checklist's ticks clear each new day, done or not (yesterday's stay in task_done history)
         val newDay = SettingsRepo.store.lastRollDay() != t

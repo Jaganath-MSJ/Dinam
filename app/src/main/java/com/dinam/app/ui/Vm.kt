@@ -97,7 +97,7 @@ class Vm(app: Application, private val handle: androidx.lifecycle.SavedStateHand
      * Worked out once and kept until what they're made from changes (P1, P3), not on every redraw or every minute
      * tick: the app day, the kind-of-day setup, streaks, habit page numbers and day scores.
      */
-    /** The app day; read [minute] so it flips at 4 am, but only tells its readers when the day really changes. */
+    /** The app day; read [minute] so it flips at midnight, but only tells its readers when the day really changes. */
     internal val appDay by derivedStateOf(structuralEqualityPolicy()) { minute; java.time.LocalDate.parse(routineDay()) }
     internal val kindSetupNow by derivedStateOf(structuralEqualityPolicy()) {
         com.dinam.app.rules.KindSetup(prefs.value.dayTypesOn, kinds.value.map { com.dinam.app.rules.KindDef(it.id, it.newPaused) },

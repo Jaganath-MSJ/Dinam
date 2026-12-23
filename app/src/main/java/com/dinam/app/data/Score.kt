@@ -14,13 +14,15 @@ const val ALL_DAYS = "0|1|2|3|4|5|6"
 fun onDays(days: String, dow: Int) = uncsv(days).contains(dow.toString())
 
 /**
- * Routines finished in the small hours belong to the day before ("Going to sleep" at 00:30 is last night's).
- * Until this hour the routine day is still yesterday.
+ * The hour the app day ends: midnight (decided 23 Dec 2026, F-DAT-14; it was 4 am, when the small hours still
+ * counted for the evening before). Everything after midnight counts for the new day.
  */
-const val ROUTINE_DAY_ENDS_AT_HOUR = 4
+const val ROUTINE_DAY_ENDS_AT_HOUR = 0
+/** The latest a reminder about the day's leftovers (wrap-up, before bed) can come: half an hour before the day ends. */
+const val LAST_CALL_MIN = 23 * 60 + 30
 /** The day a routine run at [ms] counts for (yyyy-MM-dd). The app day: Today, habits, water and tasks all use it. */
-// 4 am on the wall clock, not 4 hours of real time: on a daylight-saving day they differ by an hour, and the app
-// day has to agree with rules.appDay (Progress's Edit) and with what the clock shows (TC-FIX-017)
+// the wall clock, not hours of real time, so the app day agrees with rules.appDay (Progress's Edit) and with what the
+// clock shows on a daylight-saving day (TC-FIX-017)
 fun routineDay(ms: Long = nowMs()): String = localOf(ms).minusHours(ROUTINE_DAY_ENDS_AT_HOUR.toLong()).toLocalDate().toString()
 /** The app day after [routineDay] ("Tomorrow" in the wrap-up and task moves). */
 fun routineTomorrow(): String = java.time.LocalDate.parse(routineDay()).plusDays(1).toString()
@@ -48,7 +50,7 @@ fun plannedOpen(x: Task, day: String, dow: Int, isToday: Boolean): Boolean = whe
 fun doneBy(x: Task, day: String): Boolean = doneBy(x, appDayEndMs(day))
 /** [doneBy] with the end of the app day already worked out (dayScore asks for every task). */
 fun doneBy(x: Task, dayEndMs: Long): Boolean = x.done && x.repeat == Repeat.None && (x.doneAt == null || x.doneAt < dayEndMs)
-/** The first moment after the app day [day] ("yyyy-MM-dd"): 4 am the next calendar day. routineDay(ms) <= day exactly when ms < this. */
+/** The first moment after the app day [day] ("yyyy-MM-dd"): midnight, the start of the next calendar day. routineDay(ms) <= day exactly when ms < this. */
 fun appDayEndMs(day: String): Long = java.time.LocalDate.parse(day).plusDays(1).atTime(ROUTINE_DAY_ENDS_AT_HOUR, 0)
     .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 

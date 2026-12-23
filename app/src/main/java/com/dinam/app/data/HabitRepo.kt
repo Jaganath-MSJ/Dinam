@@ -41,14 +41,16 @@ object HabitRepo {
                 Repo.clearReminders("bed:$d") } }
         Repo.touch()
     }
-    // habits are ticked on the app day, the day Today shows (until 4 am it is still the evening before; B1)
+    // habits are ticked on the app day, the day Today shows (it ends at midnight; B1, F-DAT-14)
     suspend fun tickHabit(id: String) {
         val h = dao.habit(id) ?: return; val t = routineDay(); val cur = logVal(t, id)
         setLog(t, id, if (cur > 0) 0 else if (h.type == HabitType.Count) h.goal else 1)
     }
     suspend fun bumpHabit(id: String, d: Int) {
-        val h = dao.habit(id) ?: return
-        addLog(routineDay(), id, d, h.goal)
+        val h = dao.habit(id) ?: return; val t = routineDay()
+        // the goal caps "+", but never lowers a value already above it (the goal was lowered: 8 of 5 stays 8, "+" made
+        // it 5); "−" goes one step down, 8 → 7 (F-TOD-06). The 10 L water cap stays a hard limit (WaterRepo).
+        addLog(t, id, d, maxOf(h.goal, logVal(t, id)))
     }
     /** Adds or updates a habit. */
     suspend fun save(h: Habit) { dao.putHabit(h); Repo.touch() }

@@ -23,13 +23,14 @@ import com.dinam.app.ui.design.*
 
 /**
  * Fix yesterday (RELEASE_1.1.0 §7): water, habit and routine ticks and the kind of day, with the score before →
- * after. Tasks, sleep and work aren't changed. Only yesterday, until today ends at 4 am (rules.canEditDay).
+ * after. Tasks, sleep and work aren't changed. Only yesterday, until today ends at midnight (rules.canEditDay).
  */
 @Composable
 fun FixYesterdaySheet(vm: Vm, close: () -> Unit) {
-    val day = vm.appDate().minusDays(1)
+    // the day the sheet was opened for: left open past midnight, it doesn't move on to the next day (F-DAT-14)
+    val day = remember { vm.appDate().minusDays(1) }
     // the live value until it's changed here, and keyed to the day: data that loads after the sheet opens (or a new
-    // app day at 4 am) is shown, never a stale copy (B8)
+    // app day at midnight) is shown, never a stale copy (B8)
     var kindEdit by remember(day) { mutableStateOf<Pair<String?, Boolean>>(null to false) }
     val kind = if (kindEdit.second) kindEdit.first else vm.kindOn(day)
     var waterEdit by remember(day) { mutableStateOf<Int?>(null) }
@@ -50,7 +51,11 @@ fun FixYesterdaySheet(vm: Vm, close: () -> Unit) {
     val after = dayScore(d, dw, false, plan, { id ->
         when (id) {
             WATER_ID -> water
-            else -> plan.find { it.id == id }?.let { h -> if (hOn(h)) (if (h.type == HabitType.Count) h.goal else 1) else 0 } ?: 0
+            // what saving would leave: a partly done count habit that wasn't changed keeps its value (3 of 8 is
+            // partial credit), so the score doesn't drop when nothing changed (F-TOD-02); the same rules as DayRepo.fixDay
+            else -> plan.find { it.id == id }?.let { h ->
+                fixedHabitValue(hOn(h), vm.habitValue(h.id, day), if (h.type == HabitType.Count) h.goal else 1)
+            } ?: 0
         } },
         tasks, tasksDone, routines, rs.filter { rOn(it.id) }.map { it.id }.toSet(), kind = kind, skipped = skipped).pct
     val glass = vm.prefs.value.glassMl; val goal = plan.find { it.id == WATER_ID }?.goal ?: DEFAULT_WATER_GOAL_ML
@@ -87,10 +92,12 @@ fun FixYesterdaySheet(vm: Vm, close: () -> Unit) {
         }
         Text(stringResource(R.string.fix_not_changed), style = Df.type.caption, color = Df.colors.mut, modifier = Modifier.padding(top = Space.s))
         Spacer(Modifier.height(Space.m))
-        val saved = stringResource(R.string.fix_saved)
+        val saved = stringResource(R.string.fix_saved); val locked = stringResource(R.string.fix_locked)
         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             DfButton(stringResource(R.string.cancel), close, Modifier.weight(1f), kind = DfButtonKind.Secondary)
             DfButton(stringResource(R.string.save), {
+                // opened before midnight, saved after: that day has locked and isn't changed (F-DAT-14)
+                if (!com.dinam.app.rules.canEditDay(day, com.dinam.app.nowLocal())) { vm.say(locked); close(); return@DfButton }
                 vm.act { DayRepo.fixDay(d, water, hs.associate { it.id to hOn(it) }, rs.associate { it.id to rOn(it.id) },
                     kind.takeIf { it != vm.kindOn(day) }) }
                 vm.say(saved); close()

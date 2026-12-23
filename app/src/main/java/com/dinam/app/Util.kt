@@ -26,7 +26,7 @@ fun uid(): String = UUID.randomUUID().toString().take(18)
 fun pad(n: Int) = if (n < 10) "0$n" else "$n"
 /**
  * The app's clock. Everything that asks "what time is it" goes through [nowMs]; tests set [AppClock.now] (e.g. to
- * 01:00, to check the hours before the app day ends at 4 am).
+ * 23:59, to check the moment before the app day ends at midnight).
  */
 object AppClock { @Volatile var now: () -> Long = { System.currentTimeMillis() } }
 fun nowMs() = AppClock.now()
@@ -38,7 +38,7 @@ fun nowMs() = AppClock.now()
 fun localOf(ms: Long): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault())
 /** Now, by the app clock, as the phone's local date and time. */
 fun nowLocal(): LocalDateTime = localOf(nowMs())
-/** The calendar day. For the day the person is living (Today, habits, water, tasks) use routineDay(), which ends at 4 am. */
+/** The calendar day. For the day the person is living (Today, habits, water, tasks) use routineDay(), the app day (it also ends at midnight). */
 fun today(): String = nowLocal().toLocalDate().toString()
 /** The first routine of [date] ("yyyy-MM-dd"), in ms. */
 fun startOfDayMs(date: String): Long = LocalDate.parse(date).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()

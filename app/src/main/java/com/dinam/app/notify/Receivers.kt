@@ -39,7 +39,10 @@ suspend fun handleAction(ctx: Context, action: String?, key: String, date: Strin
     val dao = Repo.dao; val isToday = date == today()
     when (action) {
         // the amount the button showed; an older notification without it adds a glass (F-REM-25)
-        A.WATER -> if (isToday) { if (minutes > 0) WaterRepo.addMl(minutes) else WaterRepo.addGlasses(1) }
+        // today's reminder, or last evening's tapped in the night before the wake-up time: the glass is drunk now, so it
+        // counts for the new day (the day ends at midnight, F-DAT-14; F-TOD-12). A day-old one does nothing.
+        A.WATER -> if (isToday || (date == LocalDate.parse(today()).minusDays(1).toString() &&
+                nowMin() < SettingsRepo.current().wakeMin)) { if (minutes > 0) WaterRepo.addMl(minutes) else WaterRepo.addGlasses(1) }
         A.HABIT -> dao.habit(ref)?.let { h ->
             val goal = if (h.type == HabitType.Count) h.goal else 1
             if (HabitRepo.logVal(date, h.id) < goal) HabitRepo.setLog(date, h.id, goal)

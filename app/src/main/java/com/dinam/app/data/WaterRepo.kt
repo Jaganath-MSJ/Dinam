@@ -21,7 +21,7 @@ object WaterRepo {
     /** Adds [ml] to today (negative removes), kept between 0 and [MAX_WATER_ML]. */
     suspend fun addMl(ml: Int, day: String = routineDay()) {
         if (water() == null) return
-        // water is counted on the routine day (until 4 AM, like Today); the next reminder counts from this glass (ISS-39)
+        // water is counted on the routine day (it ends at midnight, like Today); the next reminder counts from this glass (ISS-39)
         if (ml > 0 && day == routineDay()) SettingsRepo.store.lastGlass(today(), nowMin())
         HabitRepo.addLog(day, WATER_ID, ml, MAX_WATER_ML)   // one SQL update: quick taps can't lose a glass (B7)
     }

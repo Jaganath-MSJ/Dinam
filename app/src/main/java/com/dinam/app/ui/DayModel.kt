@@ -10,10 +10,10 @@ import java.time.LocalDate
 /*
  * The day as the 1.1.0 screens see it, computed from the ViewModel's live state with the rules (rules/).
  * Reading these in a composable subscribes it to the state they use.
- * "The app day" ends at 4 am (routineDay), so a routine finished at 00:30 belongs to the evening before.
+ * "The app day" ends at midnight (routineDay, decided 23 Dec 2026, F-DAT-14).
  */
 
-/** Today's app day. Re-read on [Vm.minute] so it flips at 4 am while the app stays open. */
+/** Today's app day. Re-read on [Vm.minute] so it flips at midnight while the app stays open. */
 fun Vm.appDate(): LocalDate = appDay
 fun Vm.kindSetup(): KindSetup = kindSetupNow
 /** The kind of [date]; null when day types are off. */
@@ -121,7 +121,9 @@ private fun Vm.computeStats(h: Habit): HabitStats {
 
 private fun Vm.finishOf(mkey: String, date: LocalDate): Int? {
     val id = routines.value.find { it.mkey == mkey }?.id ?: return null
-    return runsByDay[date.toString()].orEmpty().filter { it.momentId == id }.maxByOrNull { it.ts }?.let { minuteOfDay(it.ts) }
+    // a run ticked in Fix yesterday has no real finish time (F-TOD-03)
+    return runsByDay[date.toString()].orEmpty().filter { it.momentId == id && it.total != com.dinam.app.data.FIXED_RUN }
+        .maxByOrNull { it.ts }?.let { minuteOfDay(it.ts) }
 }
 /** Sleep hours are tracked only with both "I woke up" and "Going to sleep"; work only with "Before office" and "Back home"
  *  (decided 15 Dec 2026: with one of them deleted, those hours aren't shown). */
@@ -133,11 +135,20 @@ fun Vm.nightEnding(date: LocalDate): Night? = nightOf(finishOf("sleep", date.min
 /** Work on [date]: Before office finished → Back home finished. */
 fun Vm.workOn(date: LocalDate): WorkDay? = workOf(finishOf("office", date), finishOf("home", date))
 
-/** Medicine doses due within the next 90 minutes and not taken (Today). */
-fun Vm.medsDueSoon(): List<Pair<Medicine, String>> {
+/** A dose on Today's Medicine card; [missed]: its time was more than [MED_MISSED_AFTER] minutes ago. */
+data class DoseDue(val med: Medicine, val time: String, val missed: Boolean)
+/** After this many minutes past its time, an untaken dose is shown as missed. */
+const val MED_MISSED_AFTER = 60
+
+/**
+ * Today's untaken doses: those due within the next 90 minutes, and earlier ones marked missed (F-TOD-08: every dose
+ * since morning looked due now).
+ */
+fun Vm.medsDueSoon(): List<DoseDue> {
     val d = today(); val now = minute   // medicine follows the clock (calendar day)
     return meds.value.filter { it.enabled }.flatMap { m -> timesOf(m.id).map { m to it } }
         .filter { (m, t) -> (com.dinam.app.tmin(t) ?: NO_TIME) <= now + 90 &&
             medLogIndex[d to MedicineRepo.doseKey(m.id, t)]?.takenAt == null }
         .sortedBy { com.dinam.app.tmin(it.second) }
+        .map { (m, t) -> DoseDue(m, t, (com.dinam.app.tmin(t) ?: 0) < now - MED_MISSED_AFTER) }
 }

@@ -93,7 +93,7 @@ fun RunnerScreen(vm: Vm) {
             if (m.mkey == "wake") item { TodaysPlan(vm) }
             if (m.mkey == "sleep") item { HabitsLeft(vm) }
             itemsIndexed(its, key = { _, it -> it.id }) { i, it ->
-                val on = it.id in ck; val skipped = !on && it.id in sk; val isNow = total != null && cur?.id == it.id
+                val on = it.id in ck; val skipped = !on && it.id in sk; val isNow = cur?.id == it.id   // also without minutes, like the notification's Skip (F-PLN-10)
                 StepRow(it, on, skipped, isNow, { vm.act { RoutineRepo.toggleStep(it.id) } }, { vm.act { RoutineRepo.skipStep(it.id) } })
             }
             val saved = vm.tasks.value.filter { it.placeId == m.id && !it.done }

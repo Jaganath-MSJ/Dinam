@@ -55,15 +55,20 @@ fun RoutinesScreen(vm: Vm) {
             item { Text(stringResource(R.string.tab_routines), style = Df.type.headline, color = Df.colors.ink,
                 modifier = Modifier.padding(top = Space.m, bottom = Space.s).semantics { heading() }) }
             item { SearchField(q, { q = it }, stringResource(R.string.routines_search)) }
-            item { SecHead(stringResource(R.string.routines_daily), trailing = stringResource(R.string.routines_in_time_order)) }
-            if (timed.isEmpty()) item { DfCard { Text(stringResource(R.string.routines_none_match), style = Df.type.body, color = Df.colors.mut) } }
+            // searching: sections with no match are left out, and one line says when nothing matches. "No routines
+            // match" showed above a match under Any time, and "No places yet" with places hidden by the search (F-PLN-17)
+            val searching = q.isNotBlank()
+            if (searching && timed.isEmpty() && any.isEmpty() && places.isEmpty()) item {
+                DfCard(Modifier.padding(top = Space.m)) { Text(stringResource(R.string.routines_none_match), style = Df.type.body, color = Df.colors.mut) } }
+            if (!searching || timed.isNotEmpty()) item { SecHead(stringResource(R.string.routines_daily), trailing = stringResource(R.string.routines_in_time_order)) }
+            if (!searching && timed.isEmpty()) item { DfCard { Text(stringResource(R.string.routines_no_daily), style = Df.type.body, color = Df.colors.mut) } }
             items(timed, key = { it.id }) { RoutineCard(vm, it, date, it.id == next?.id) }
             if (any.isNotEmpty()) {
                 item { SecHead(stringResource(R.string.routines_any_time)) }
                 items(any, key = { it.id }) { RoutineCard(vm, it, date, false) }
             }
-            item { SecHead(stringResource(R.string.routines_places), trailing = stringResource(R.string.routines_most_used)) }
-            if (places.isEmpty()) item { DfCard { Text(stringResource(R.string.routines_no_places), style = Df.type.body, color = Df.colors.mut) } }
+            if (!searching || places.isNotEmpty()) item { SecHead(stringResource(R.string.routines_places), trailing = stringResource(R.string.routines_most_used)) }
+            if (!searching && places.isEmpty()) item { DfCard { Text(stringResource(R.string.routines_no_places), style = Df.type.body, color = Df.colors.mut) } }
             items(places, key = { it.id }) { RoutineCard(vm, it, date, false) }
         }
         DfFab(stringResource(R.string.routines_new), Modifier.align(Alignment.BottomEnd)) { vm.nav.open(Route.RoutineEdit(null)) }
@@ -152,7 +157,9 @@ private fun RoutineCard(vm: Vm, m: Routine, date: LocalDate, isNext: Boolean) {
                     paused -> DfPill(stringResource(R.string.routine_paused))
                     done && m.type == RoutineType.Routine -> DfPill(stringResource(R.string.habit_done))
                     else -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (skipped) { DfPill(stringResource(R.string.routine_skipped_today)); Spacer(Modifier.width(Space.xs)) }
+                        // "Not today" from a notification can be taken back here (F-PLN-08)
+                        if (skipped) { DfTextButton(stringResource(R.string.routine_unskip), { vm.act { RoutineRepo.notToday(m.id, false,
+                            date.toString()) } }); Spacer(Modifier.width(Space.xs)) }
                         DfButton(stringResource(R.string.up_start), { vm.startRoutine(m.id) },
                             kind = if (isNext) DfButtonKind.Primary else DfButtonKind.Secondary)
                     }

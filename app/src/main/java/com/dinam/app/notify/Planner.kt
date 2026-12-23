@@ -122,17 +122,10 @@ private suspend fun habitNotices(x: Day): List<Notice> = with(x) {
 
 /** Tasks with "Remind me at the time". */
 private fun taskNotices(x: Day): List<Notice> = with(x) {
-    // a time before 4 am is the end of its app day (decided Dec 2026, TC-REM-044): a daily "Night check" at 1:00
-    // reminds at 1:00 that night. After midnight the app day is still yesterday, so its 00:00–03:59 tasks are due
-    // now; from 4 am a 00:00–03:59 task waits for tonight instead of being sent hours late
-    val dayEnd = com.dinam.app.data.ROUTINE_DAY_ENDS_AT_HOUR * 60
-    val night = minute < dayEnd
-    val appDay = if (night) date.minusDays(1) else date
-    val ad = appDay.toString(); val adw = com.dinam.app.rules.dowOf(appDay)
-    openTasks.filter { !it.done && it.notify && it.time != null && taskDueOn(it, ad, adw) }.mapNotNull { t ->
+    // the day ends at midnight (F-DAT-14): a task at 1:00 reminds at 1:00 on its own day
+    openTasks.filter { !it.done && it.notify && it.time != null && taskDueOn(it, d, dw) }.mapNotNull { t ->
         val at = tmin(t.time) ?: return@mapNotNull null
-        if (night != (at < dayEnd)) return@mapNotNull null
-        Notice("t:${t.id}:$ad:${t.time}", Kind.Task, at, d, "⏰ ${t.title}", ctx.getString(R.string.n_task_body, fmtT(ctx, t.time)), t.id)
+        Notice("t:${t.id}:$d:${t.time}", Kind.Task, at, d, "⏰ ${t.title}", ctx.getString(R.string.n_task_body, fmtT(ctx, t.time)), t.id)
     }
 }
 
@@ -207,11 +200,13 @@ private suspend fun summaryNotices(x: Day): List<Notice> = with(x) {
         val one = habitsLeft.singleOrNull()?.takeIf { it.type == HabitType.Tick }
         val body = if (habitsLeft.size == 1) ctx.getString(R.string.n_bed_one, habitsLeft[0].name)
             else ctx.getString(R.string.n_bed_many, habitsLeft.joinToString(", ") { it.name })
-        out += Notice("bed:$d", Kind.BeforeBed, p.sleepMin - p.beforeBedMin, d, ctx.getString(R.string.n_bed_title), body,
+        out += Notice("bed:$d", Kind.BeforeBed, p.beforeBedAt, d, ctx.getString(R.string.n_bed_title), body,
             lateBy = p.beforeBedMin + 120, single = one?.id)
     }
+    // the wrap-up time is between noon and midnight (Prefs.wrapUpMin): the day ends at midnight (F-DAT-14, F-TOD-01)
     if (p.wrapUpOn && p.wrappedOn != d && !bedStarted) {
-        val left = habitsLeft.size + plan.tasks.size
+        // the same count as the app's wrap-up card: habits, tasks and routines not run, Going to sleep aside (F-TOD-07)
+        val left = habitsLeft.size + plan.tasks.size + plan.openRoutines.count { it.mkey != "sleep" }
         out += Notice("wrap:$d", Kind.WrapUp, p.wrapUpMin, d, ctx.getString(R.string.n_wrap_title),
             if (left > 0) ctx.resources.getQuantityString(R.plurals.n_wrap_left, left, left) else ctx.getString(R.string.n_wrap_done),
             lateBy = 180)

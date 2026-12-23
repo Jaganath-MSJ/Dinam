@@ -48,6 +48,11 @@ import kotlinx.coroutines.flow.Flow
     val minutes: Int? = null)
 /** A finished routine. The steps left unticked are rows in [RunMissed] (DB v6; "|"-joined text before). */
 /** Indexed by [date] (DB v8): today's runs are looked up by day. */
+/**
+ * [RoutineRun.total] of a run ticked in Fix yesterday: it counts as done, but its time is only the usual time, not
+ * when it was really finished, so it makes no sleep or work hours (F-TOD-03).
+ */
+const val FIXED_RUN = -1
 @Entity("moment_runs", indices = [Index("date")]) data class RoutineRun(
     @PrimaryKey val id: String, val momentId: String, val date: String, val ts: Long,
     val done: Int, val total: Int, val note: String)

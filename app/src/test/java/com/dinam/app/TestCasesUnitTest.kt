@@ -75,11 +75,11 @@ class TestCasesUnitTest {
     }
 
     @Test fun scr020_aTaskCreatedAfterAPastDayIsNotPartOfIt() {
-        // a daily task created at 04:01 on 18 Nov is after the end of the app day 17 Nov (18 Nov 04:00)
-        val later = task("t", repeat = Repeat.Daily, createdAt = startOfDayMs("2026-11-18") + (4 * 60 + 1) * 60_000L)
+        // a daily task created at 00:01 on 18 Nov is after the end of the app day 17 Nov (18 Nov 00:00)
+        val later = task("t", repeat = Repeat.Daily, createdAt = startOfDayMs("2026-11-18") + 60_000L)
         assertNull(score(tasks = listOf(later), isToday = false).pct)
-        val before = task("t", repeat = Repeat.Daily, createdAt = startOfDayMs("2026-11-18") + (3 * 60 + 59) * 60_000L)
-        assertEquals("03:59 on 18 Nov still belongs to 17 Nov", 1, score(tasks = listOf(before), isToday = false).items)
+        val before = task("t", repeat = Repeat.Daily, createdAt = startOfDayMs("2026-11-18") - 60_000L)
+        assertEquals("23:59 on 17 Nov belongs to 17 Nov", 1, score(tasks = listOf(before), isToday = false).items)
     }
 
     @Test fun scr008_anOverdueTaskCountsOnTodayButNotOnAPastDay() {
@@ -185,18 +185,19 @@ class TestCasesUnitTest {
         assertEquals(120_000L, msUntilAfterMidnight(LocalDateTime.of(2026, 12, 10, 23, 59)))
     }
 
-    @Test fun sys023_theAppDayEndsAt4am() = inZone("Asia/Kolkata") {
-        assertEquals("2026-12-09", routineDay(ms("2026-12-10T03:59")))
-        assertEquals("2026-12-10", routineDay(ms("2026-12-10T04:00")))
-        assertEquals(LocalDate.of(2026, 12, 9), appDay(LocalDateTime.parse("2026-12-10T03:59")))
-        assertEquals(LocalDate.of(2026, 12, 10), appDay(LocalDateTime.parse("2026-12-10T04:00")))
+    // the day ends at midnight (decided 23 Dec 2026, F-DAT-14; it was 4 am)
+    @Test fun sys023_theAppDayEndsAtMidnight() = inZone("Asia/Kolkata") {
+        assertEquals("2026-12-09", routineDay(ms("2026-12-09T23:59")))
+        assertEquals("2026-12-10", routineDay(ms("2026-12-10T00:00")))
+        assertEquals(LocalDate.of(2026, 12, 9), appDay(LocalDateTime.parse("2026-12-09T23:59")))
+        assertEquals(LocalDate.of(2026, 12, 10), appDay(LocalDateTime.parse("2026-12-10T00:30")))
     }
 
     @Test fun fix002_onlyYesterdayCanBeFixed() {
-        val now = LocalDateTime.parse("2026-12-10T03:30")   // still app day 9 Dec
-        assertTrue(canEditDay(LocalDate.of(2026, 12, 8), now))
-        assertFalse(canEditDay(LocalDate.of(2026, 12, 9), now))
-        assertFalse(canEditDay(LocalDate.of(2026, 12, 7), now))
+        val now = LocalDateTime.parse("2026-12-10T03:30")   // app day 10 Dec: the day ends at midnight
+        assertTrue(canEditDay(LocalDate.of(2026, 12, 9), now))
+        assertFalse(canEditDay(LocalDate.of(2026, 12, 10), now))
+        assertFalse(canEditDay(LocalDate.of(2026, 12, 8), now))
     }
 
     @Test fun fix017_theAppDayIsTheSameEverywhereOnADaylightSavingDay() = inZone("Europe/London") {

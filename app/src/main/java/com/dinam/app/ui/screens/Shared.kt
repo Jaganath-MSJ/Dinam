@@ -197,7 +197,7 @@ fun minusIcon() = remember {
  */
 @Composable
 fun TaskRow(vm: Vm, t: Task, fromPlan: Boolean, divider: Boolean = true, selecting: Boolean = false, selected: Boolean = false,
-            onSelect: (() -> Unit)? = null) {
+            onSelect: (() -> Unit)? = null, later: LocalDate? = null) {
     val its = vm.itemsOf(t.id); val list = t.kind == TaskKind.Checklist && its.isNotEmpty()
     val today = vm.appDate().toString()
     val overdue = !t.done && t.date != null && t.date < today
@@ -213,12 +213,16 @@ fun TaskRow(vm: Vm, t: Task, fromPlan: Boolean, divider: Boolean = true, selecti
     }.joinToString(", ")
     val open = { vm.uiSheet = UiSheet.TaskView(t.id, canEdit = fromPlan) }
     val doneMsg = stringResource(R.string.task_done_toast)
+    val laterMsg = later?.let { stringResource(R.string.task_tick_on_day, fmtShortDate(it)) } ?: ""
     val c = Df.colors
     Column {
         Row(Modifier.fillMaxWidth().heightIn(min = Size.rowMin).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             when {
                 selecting -> DfCheck(selected, { onSelect?.invoke() }, t.title)
                 list -> ChecklistRing(its.count { it.done }, its.size, stringResource(R.string.task_ring_desc, t.title, its.count { it.done }, its.size), open)
+                // [later]: a repeating task shown on a day still to come. Ticking it there changed today's tick (F-PLN-04)
+                later != null -> DfCheck(false, { vm.say(laterMsg) },
+                    stringResource(R.string.habit_tick_desc, t.title, stringResource(R.string.not_done_state)))
                 else -> DfCheck(t.done, { vm.act { val wasDone = t.done; TaskRepo.toggleTask(t.id)
                     if (!wasDone) vm.say(doneMsg) { vm.act { TaskRepo.toggleTask(t.id) } } } },
                     stringResource(R.string.habit_tick_desc, t.title, stringResource(if (t.done) R.string.done_state else R.string.not_done_state)))
@@ -446,7 +450,6 @@ private fun TaskViewSheet(vm: Vm, id: String, canEdit: Boolean, close: () -> Uni
     val t = vm.tasks.value.find { it.id == id } ?: return if (vm.tasksLoaded) SheetGone(vm) else Unit
     val its = vm.itemsOf(t.id); val list = t.kind == TaskKind.Checklist && its.isNotEmpty()
     val place = vm.routines.value.find { it.id == t.placeId }
-    val listDone = stringResource(R.string.checklist_done_toast)
     val meta = buildList {
         add(when { t.date == null -> stringResource(R.string.task_no_date); t.date == vm.appDate().toString() -> stringResource(R.string.task_today)
             else -> fmtShortDate(LocalDate.parse(t.date)) })
@@ -468,9 +471,10 @@ private fun TaskViewSheet(vm: Vm, id: String, canEdit: Boolean, close: () -> Uni
                 if (t.done) DfPill(stringResource(R.string.habit_done)) }
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {   // capped first: the sheet itself scrolls
                 its.forEachIndexed { i, it ->
+                    // no "Checklist done" message: the Done mark shows it, and unticking an item reopens it (F-PLN-07)
                     DfListRow(it.text, divider = i < its.lastIndex, leading = { DfCheck(it.done,
-                        { _ -> vm.act { if (TaskRepo.toggleItem(it.id)) vm.say(listDone) } }, it.text) },
-                        onClick = { vm.act { if (TaskRepo.toggleItem(it.id)) vm.say(listDone) } })
+                        { _ -> vm.act { TaskRepo.toggleItem(it.id) } }, it.text) },
+                        onClick = { vm.act { TaskRepo.toggleItem(it.id) } })
                 }
             }
             Text(stringResource(R.string.task_done_when) + if (t.repeat != Repeat.None) " " + stringResource(R.string.task_ticks_clear) else "",

@@ -28,8 +28,9 @@ class NightTest {
     @Before fun reset() = runBlocking { Repo.init(ctx); Repo.resetAll(); Repo.settle() }
     @After fun realClock() { TestClock.reset() }
 
-    @Test fun at1amTodayIsStillTheEvening() = runBlocking {
-        at(LocalTime.of(1, 0))
+    // the day ends at midnight (decided 23 Dec 2026, F-DAT-14; it was 4 am)
+    @Test fun at2359TodayIsStillTheEvening() = runBlocking {
+        AppClock.now = { evening.atTime(23, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
         assertEquals(evening.toString(), routineDay())
         // the evening's routines are done except Going to sleep: it is next, on the widget's shortcut too
         listOf("m-wake", "m-office", "m-home").forEach { dao.putRun(RoutineRun("r-$it", it, evening.toString(), nowMs(), 5, 5, "")) }
@@ -37,26 +38,25 @@ class NightTest {
         assertEquals("m-sleep", nextRoutine()?.id)
     }
 
-    @Test fun at1amTheEveningsTasksAreStillOnToday() = runBlocking {
+    @Test fun at1amTheEveningsTasksAreOverdue() = runBlocking {
         at(LocalTime.of(1, 0))
         dao.putTask(Task("t", "Pay rent", TaskKind.Note, evening.toString(), "21:00", null, Repeat.None, false, false, null, nowMs(), 0))
-        val plan = DayRepo.todayPlan()
-        assertEquals(listOf("t"), plan.dueToday.map { it.id }); assertTrue("not overdue yet", plan.overdue.isEmpty())
+        assertEquals(listOf("t"), DayRepo.todayPlan().overdue.map { it.id })
     }
 
-    @Test fun at4amANewDayStarts() = runBlocking {
-        at(LocalTime.of(4, 0))
+    @Test fun atMidnightANewDayStarts() = runBlocking {
+        at(LocalTime.of(0, 0))
         assertEquals(evening.plusDays(1).toString(), routineDay())
         dao.putTask(Task("t", "Pay rent", TaskKind.Note, evening.toString(), "21:00", null, Repeat.None, false, false, null, nowMs(), 0))
         assertEquals("yesterday's task is now overdue", listOf("t"), DayRepo.todayPlan().overdue.map { it.id })
     }
 
-    @Test fun planTomorrowAt1amIsForTheComingDay() = runBlocking {
+    @Test fun planTomorrowAt1amIsForTheDayAfter() = runBlocking {
         at(LocalTime.of(1, 0))
         TaskRepo.saveTomorrowPlan(listOf("  Call the bank ", "", "Buy milk"))
         val ts = dao.tasksOnce().filter { it.title in setOf("Call the bank", "Buy milk") }
         assertEquals("blank lines dropped, text trimmed", 2, ts.size)
-        assertTrue("dated the day after the evening, which is the calendar today", ts.all { it.date == evening.plusDays(1).toString() })
+        assertTrue("1 am is the new day, so tomorrow is the day after it", ts.all { it.date == evening.plusDays(2).toString() })
         assertEquals("kept in the order typed", listOf("Call the bank", "Buy milk"), ts.sortedBy { it.sortOrder }.map { it.title })
     }
 

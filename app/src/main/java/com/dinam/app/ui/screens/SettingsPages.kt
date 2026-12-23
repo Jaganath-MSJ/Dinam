@@ -179,7 +179,10 @@ fun MorningEveningSettings(vm: Vm) {
                 subtitle = stringResource(R.string.me_wrap_sub), divider = false)
         }
         if (p.wrapUpOn) {
-            DfTimeField(stringResource(R.string.me_time), p.wrapUpAt ?: hhmm(p.wrapUpMin), { v -> vm.act { SettingsRepo.store.wrapUp(true, v) } },
+            // the day ends at midnight, so the wrap-up is in the afternoon or evening (F-DAT-14)
+            val wrapNoon = stringResource(R.string.me_wrap_noon)
+            DfTimeField(stringResource(R.string.me_time), p.wrapUpAt?.takeIf { (tmin(it) ?: 0) >= 12 * 60 } ?: hhmm(p.wrapUpMin), { v ->
+                if ((tmin(v) ?: 0) < 12 * 60) vm.say(wrapNoon) else vm.act { SettingsRepo.store.wrapUp(true, v) } },
                 Modifier.padding(top = Space.m))
             if (p.wrapUpAt == null) Note(stringResource(R.string.me_uses_sleep))
             else DfTextButton(stringResource(R.string.me_use_sleep), { vm.act { SettingsRepo.store.wrapUp(true, null) } })

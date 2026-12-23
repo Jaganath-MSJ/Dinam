@@ -60,7 +60,7 @@ private fun JSONObject.nLong(k: String): Long? = if (isNull(k)) null else getLon
  * (a new install's setup and welcome don't make fake history).
  */
 class HistoryDao(private val d: Dao) : Dao by d {
-    /** The last day a change made now leaves untouched: yesterday, by the routine day (which ends at 4 am). */
+    /** The last day a change made now leaves untouched: yesterday, by the routine day (which ends at midnight). */
     private suspend fun until(): String? {
         val y = java.time.LocalDate.parse(routineDay()).minusDays(1).toString()
         val from = SettingsRepo.current().historyFrom

@@ -48,11 +48,21 @@ import java.util.Locale
 private enum class Show { Open, Today, Timed, Anytime, Done }
 
 /** Is [t] on [d]? Repeats from today on; overdue tasks also show on today; dated tasks on their date. */
-fun taskOnDay(t: Task, d: LocalDate, today: LocalDate): Boolean = when {
-    t.repeat == Repeat.Daily -> !d.isBefore(today)
-    t.repeat == Repeat.Weekdays -> !d.isBefore(today) && dowOf(d) in 1..5
-    !t.done && t.date != null && t.date < today.toString() && d == today -> true
-    else -> t.date == d.toString()
+/*
+ * Which days a task is on, the same rule as Today (F-PLN-09: they disagreed):
+ * - repeating: every day (weekdays: Mon–Fri) from its start date, or from today without one; never before its start
+ * - one-off with a date: that day; still open after it, it is overdue and shows on today
+ * - one-off without a date: any day, so it shows on today (as on Today), not on days to come
+ */
+fun taskOnDay(t: Task, d: LocalDate, today: LocalDate): Boolean {
+    val from = t.date?.let { LocalDate.parse(it) }?.takeIf { it.isAfter(today) } ?: today
+    return when {
+        t.repeat == Repeat.Daily -> !d.isBefore(from)
+        t.repeat == Repeat.Weekdays -> !d.isBefore(from) && dowOf(d) in 1..5
+        !t.done && t.date != null && t.date < today.toString() && d == today -> true
+        t.date == null -> d == today
+        else -> t.date == d.toString()
+    }
 }
 
 /** Plan (RELEASE_1.1.0 §6): week strip, Show row, groups, search, select with bulk Done/Delete and Undo. */
@@ -100,9 +110,10 @@ fun PlanScreen(vm: Vm) {
 private class TaskRows(val selecting: Boolean, val sel: Set<String>, val toggle: (String) -> Unit)
 
 /** Tasks as one card whose rows are lazy items (P4: a long Done list composes only what's on screen). */
-private fun LazyListScope.taskItems(vm: Vm, tasks: List<Task>, rows: TaskRows, keyPrefix: String) =
+private fun LazyListScope.taskItems(vm: Vm, tasks: List<Task>, rows: TaskRows, keyPrefix: String, later: LocalDate? = null) =
     cardItems(tasks, key = { "$keyPrefix:${it.id}" }) { i, t ->
-        TaskRow(vm, t, true, i < tasks.lastIndex, rows.selecting, t.id in rows.sel) { rows.toggle(t.id) }
+        TaskRow(vm, t, true, i < tasks.lastIndex, rows.selecting, t.id in rows.sel, { rows.toggle(t.id) },
+            later = later?.takeIf { t.repeat != Repeat.None })
     }
 
 /** The title, search and Select. */
@@ -157,7 +168,7 @@ private fun LazyListScope.dayItems(vm: Vm, dayD: LocalDate, today: LocalDate, al
                     style = Df.type.caption, color = Df.colors.mut)
             }
         }
-    } else { item { Spacer(Modifier.height(Space.m)) }; taskItems(vm, list, rows, "day") }
+    } else { item { Spacer(Modifier.height(Space.m)) }; taskItems(vm, list, rows, "day", later = dayD.takeIf { it.isAfter(today) }) }
 }
 
 /** Every task: a filter (Open, Today, Timed, Any time, Done), grouped by when; finished ones fold away under Open. */
@@ -210,7 +221,9 @@ private fun LazyListScope.listItems(vm: Vm, today: LocalDate, all: List<Task>, s
                 Icon(if (doneOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = Df.colors.mut)
             }
         }
-        if (doneOpen) cardItems(done, key = { "folded:${it.id}" }) { i, t -> TaskRow(vm, t, true, i < done.lastIndex) }
+        // in Select mode these are selected like the rest; their tick boxes used to reopen them (F-PLN-15)
+        if (doneOpen) cardItems(done, key = { "folded:${it.id}" }) { i, t ->
+            TaskRow(vm, t, true, i < done.lastIndex, rows.selecting, t.id in rows.sel, onSelect = { rows.toggle(t.id) }) }
     }
 }
 
@@ -346,11 +359,17 @@ fun TaskEditor(vm: Vm, id: String?, presetDate: String?) {
     var confirmDelete by remember { mutableStateOf(false) }
     val needTitle = stringResource(R.string.task_title_needed); val saved = stringResource(R.string.task_saved)
     val deleted = stringResource(R.string.undo_deleted, t.title)
+    // linked to a routine or place that has been deleted: shown as None (F-PLN-18)
+    val placeGone = t.placeId != null && vm.routines.value.none { it.id == t.placeId }
     fun save() {
         if (t.title.isBlank()) { vm.say(needTitle); return }
         val its = if (t.kind == TaskKind.Checklist) items.filter { it.text.isNotBlank() }.mapIndexed { i, d -> TaskItem(d.id, t.id,
             d.text.trim(), d.done, i) } else emptyList()
-        vm.act { TaskRepo.save(t.copy(title = t.title.trim(), notify = t.notify && t.time != null), its) }; vm.say(saved); vm.nav.back()
+        // a new task is made when it is saved, not when its draft began: drafted at 3:55 and saved at 4:05 it counted as
+        // missed the day before (F-PLN-13). A place or routine deleted since is cleared (F-PLN-18)
+        vm.act { TaskRepo.save(t.copy(title = t.title.trim(), notify = t.notify && t.time != null,
+            createdAt = if (existing == null) nowMs() else t.createdAt, placeId = t.placeId.takeIf { !placeGone }), its) }
+        vm.say(saved); vm.nav.back()
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(Space.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -384,7 +403,7 @@ fun TaskEditor(vm: Vm, id: String?, presetDate: String?) {
             }
             Label(stringResource(R.string.task_place))
             FlowRowCompat {
-                DfPill(stringResource(R.string.task_place_none), selected = t.placeId == null, onClick = { t = t.copy(placeId = null) })
+                DfPill(stringResource(R.string.task_place_none), selected = t.placeId == null || placeGone, onClick = { t = t.copy(placeId = null) })
                 vm.routines.value.sortedBy { it.usualTime ?: NO_TIME }.forEach { m ->
                     DfPill("${m.icon} ${m.name}", selected = t.placeId == m.id, onClick = { t = t.copy(placeId = m.id) })
                 }

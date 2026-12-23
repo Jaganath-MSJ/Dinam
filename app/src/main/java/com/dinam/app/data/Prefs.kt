@@ -91,7 +91,13 @@ data class Prefs(
     /** When the morning briefing comes: its own time, or the wake-up time. */
     val morningMin: Int get() = com.dinam.app.tmin(morningAt) ?: wakeMin
     /** When the evening wrap-up comes: its own time, or 1 h before the sleep time. */
-    val wrapUpMin: Int get() = com.dinam.app.tmin(wrapUpAt) ?: (sleepMin - 60)
+    // the day ends at midnight (F-DAT-14): a set time before noon (00:00–3:59 was allowed while it ended at 4 am) falls
+    // back to 1 h before sleep, and for a sleep time after midnight that is 23:30, before the day closes
+    val wrapUpMin: Int get() = com.dinam.app.tmin(wrapUpAt)?.takeIf { it >= 12 * 60 }
+        ?: (sleepMin - 60).takeIf { it >= 12 * 60 }?.coerceAtMost(com.dinam.app.data.LAST_CALL_MIN) ?: com.dinam.app.data.LAST_CALL_MIN
+    /** When "habits left before bed" comes: before the sleep time, but before midnight, which ends the day (F-DAT-14). */
+    val beforeBedAt: Int get() = (sleepMin - beforeBedMin).takeIf { it >= 12 * 60 }?.coerceAtMost(com.dinam.app.data.LAST_CALL_MIN)
+        ?: com.dinam.app.data.LAST_CALL_MIN
     /** Minutes since midnight of the last glass on [day], or null. */
     fun lastGlassOn(day: String): Int? = lastGlass?.split('|')?.takeIf { it.size == 2 && it[0] == day }?.get(1)?.toIntOrNull()
 }
