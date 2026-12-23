@@ -4,7 +4,7 @@ import androidx.room.Entity
 import org.json.JSONObject
 
 /*
- * Plan history (DB v7): changing a habit's goal, a routine's weekdays or a task's date today must not rewrite the
+ * Plan history (DB v7): changing a habit's goal, a routine's weekdays, a task's date or a medicine's times today must not rewrite the
  * days before. Every write of a habit, routine or task goes through [HistoryDao]; when it changes the item's plan
  * (or adds or deletes the item) the version that applied up to yesterday is kept in `plan_versions`. Past days read
  * the plan through [PlanHistory]. Today always uses the live rows.
@@ -17,13 +17,17 @@ import org.json.JSONObject
 @Entity("plan_versions", primaryKeys = ["kind", "itemId", "until"])
 data class PlanVersion(val kind: String, val itemId: String, val until: String, val data: String?)
 
-const val H_HABIT = "habit"; const val H_ROUTINE = "routine"; const val H_TASK = "task"
+const val H_HABIT = "habit"; const val H_ROUTINE = "routine"; const val H_TASK = "task"; const val H_MED = "med"
+
+/** A medicine with its dose times: what a past day's Progress shows (F-DAT-07). The times are rows of their own. */
+data class MedPlan(val med: Medicine, val times: List<String>)
 
 // ── what counts as a change to the plan (names, icons, ticks and run counts don't) ──
 internal fun planKey(h: Habit) = listOf(h.type, h.goal, h.days, h.kinds)
 internal fun planKey(m: Routine) = listOf(m.type, m.days, m.kinds, m.showOnHome, m.usualTime)
 // a repeating task's date is moved forward by the daily roll every day; it isn't a change to the plan (B2)
 internal fun planKey(t: Task) = listOf(if (t.repeat == Repeat.None) t.date else null, t.repeat, t.createdAt)
+internal fun planKey(p: MedPlan) = listOf(p.med.enabled, p.times.sorted())
 
 // ── JSON (org.json; the whole row, so a deleted item can still be shown on its past days) ──
 internal fun Habit.toJson(): String = JSONObject().put("id", id).put("name", name).put("icon", icon).put("color", color)
@@ -48,6 +52,14 @@ internal fun Task.toJson(): String = JSONObject().put("id", id).put("title", tit
 internal fun taskOf(s: String): Task = JSONObject(s).run {
     Task(getString("id"), getString("title"), TaskKind.of(getString("kind")), nStr("date"), nStr("time"), nStr("placeId"),
         Repeat.of(getString("repeat")), getBoolean("notify"), getBoolean("done"), nLong("doneAt"), getLong("createdAt"), getInt("sortOrder"))
+}
+internal fun MedPlan.toJson(): String = JSONObject().put("id", med.id).put("name", med.name).put("dose", med.dose)
+    .put("snoozeMin", med.snoozeMin).put("overrideQuiet", med.overrideQuiet).put("enabled", med.enabled)
+    .put("createdAt", med.createdAt).put("times", org.json.JSONArray(times)).toString()
+internal fun medPlanOf(s: String): MedPlan = JSONObject(s).run {
+    val ts = getJSONArray("times")
+    MedPlan(Medicine(getString("id"), getString("name"), getString("dose"), getInt("snoozeMin"), getBoolean("overrideQuiet"),
+        getBoolean("enabled"), getLong("createdAt")), List(ts.length()) { ts.getString(it) })
 }
 // not optInt/optLong: JSONObject has members with those names, which would win and turn null into 0
 private fun JSONObject.nStr(k: String): String? = if (isNull(k)) null else getString(k)
@@ -89,6 +101,16 @@ class HistoryDao(private val d: Dao) : Dao by d {
         d.putTask(t)
     }
     override suspend fun delTask(id: String) { d.task(id)?.let { keep(H_TASK, id, it.toJson()) }; d.delTask(id) }
+
+    /**
+     * Keeps medicine [id]'s plan before it becomes [after] (null = deleted). Its times are rows of their own, so
+     * MedicineRepo calls this before writing them (F-DAT-07).
+     */
+    suspend fun keepMedicine(id: String, after: MedPlan?) {
+        val old = d.medsOnce().find { it.id == id }?.let { MedPlan(it, d.timesOf(id)) }
+        if (old == null) { if (after != null) keep(H_MED, id, null) }
+        else if (after == null || planKey(old) != planKey(after)) keep(H_MED, id, old.toJson())
+    }
 }
 
 /**
@@ -141,6 +163,7 @@ class PlanHistory(versions: List<PlanVersion>) {
     fun habitsOn(day: String, live: List<Habit>): List<Habit> = on(H_HABIT, day, live, { it.id }, ::habitOf) { l -> l.sortedBy { it.sortOrder } }
     fun routinesOn(day: String, live: List<Routine>): List<Routine> = on(H_ROUTINE, day, live, { it.id }, ::routineOf) { l -> l.sortedBy { it.sortOrder } }
     fun tasksOn(day: String, live: List<Task>): List<Task> = on(H_TASK, day, live, { it.id }, ::taskOf) { l -> l.sortedBy { it.sortOrder } }
+    fun medsOn(day: String, live: List<MedPlan>): List<MedPlan> = on(H_MED, day, live, { it.med.id }, ::medPlanOf) { l -> l.sortedBy { it.med.createdAt } }
     /** One habit as it was on [day]; null when it didn't exist then. */
     fun habitOn(day: String, live: Habit?, id: String): Habit? {
         val v = version(H_HABIT, id, day) ?: return live

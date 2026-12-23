@@ -78,6 +78,8 @@ private const val SURF = 0xFF181B36
 private val ID = ActionParameters.Key<String>("id")
 private val AMOUNT = ActionParameters.Key<Int>("ml")
 private val DELTA = ActionParameters.Key<Int>("delta")
+/** What a tick tap means: done (true) or not done (false), from what the widget showed (F-WID-12). */
+private val TO = ActionParameters.Key<Boolean>("to")
 /** Delivered as intent extras, which MainActivity.handleIntent reads. */
 private val MOMENT = ActionParameters.Key<String>("moment")
 private val OPEN = ActionParameters.Key<String>("open")
@@ -141,7 +143,9 @@ class WaterAdd : ActionCallback {
 }
 class HabitTick : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) { safely {
-        Repo.init(context); HabitRepo.tickHabit(parameters[ID] ?: return); Repo.settle() }
+        Repo.init(context); val id = parameters[ID] ?: return
+        // what the tap meant, not a toggle: a widget showing an old state used to flip a done habit back (F-WID-12)
+        parameters[TO]?.let { HabitRepo.setHabitDone(id, it) } ?: HabitRepo.tickHabit(id); Repo.settle() }
     }
 }
 class HabitBump : ActionCallback {
@@ -151,7 +155,8 @@ class HabitBump : ActionCallback {
 }
 class TaskToggle : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) { safely {
-        Repo.init(context); TaskRepo.toggleTask(parameters[ID] ?: return); Repo.settle() }
+        Repo.init(context); val id = parameters[ID] ?: return
+        parameters[TO]?.let { TaskRepo.setTaskDone(id, it) } ?: TaskRepo.toggleTask(id); Repo.settle() }
     }
 }
 
@@ -229,8 +234,17 @@ private suspend fun setupOf(ctx: Context, id: GlanceId): WidgetSetup =
     runCatching { SettingsRepo.store.widgetSetup(GlanceAppWidgetManager(ctx).getAppWidgetId(id)) }
         .onFailure { com.dinam.app.logError("widget setup", it) }.getOrDefault(WidgetSetup())
 
-/** Forgets a widget's setup when it's removed from the home screen. */
+/** Forgets a widget's setup when it's removed from the home screen, and moves it when Android restores widgets. */
 abstract class SetupReceiver : GlanceAppWidgetReceiver() {
+    override fun onRestored(context: Context, oldWidgetIds: IntArray, newWidgetIds: IntArray) {
+        super.onRestored(context, oldWidgetIds, newWidgetIds)
+        // restored widgets used to fall back to the defaults: their setups were under the old ids (F-WID-14)
+        // no goAsync() of its own, like onDeleted: Glance may already hold the broadcast open
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching { Repo.init(context.applicationContext); SettingsRepo.store.moveWidgets(oldWidgetIds, newWidgetIds); refreshAll(context) }
+                .onFailure { com.dinam.app.logError("widgets restored", it) }
+        }
+    }
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         // Glance's onDeleted already holds the broadcast open with goAsync(); a second goAsync() would return null
@@ -315,8 +329,12 @@ class TodayWidget : GlanceAppWidget() {
                 if ("water" in setup.show) rows += { WaterLine(ctx, t.ml, t.goal, t.glass, alpha) }
                 val n = todayRowsThatFit(size.height.value, showNext, rows.size)
                 Column(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                    if (rows.isEmpty() && size.height >= 90.dp) Box(GlanceModifier.padding(top = 6.dp)) {
-                        RowTile(alpha) { Text(ctx.getString(R.string.w_nothing), style = TextStyle(color = MUT, fontSize = 13.sp)) } }
+                    // "Nothing left" only when rows were asked for; with every "What to show" off, say so (F-WID-17)
+                    val wantsRows = setup.show.any { it in setOf("tasks", "habits", "water") }
+                    if (rows.isEmpty() && size.height >= 90.dp && (wantsRows || !showNext)) Box(GlanceModifier.padding(top = 6.dp)) {
+                        RowTile(alpha) { Text(ctx.getString(if (wantsRows) R.string.w_nothing else R.string.w_choose_show),
+                            modifier = if (wantsRows) GlanceModifier else GlanceModifier.clickable(setupOpen),
+                            style = TextStyle(color = MUT, fontSize = 13.sp)) } }
                     rows.take(n).forEach { Box(GlanceModifier.padding(top = 4.dp)) { it() } }
                 }
                 if (rows.size > n && size.height >= 90.dp) Title(ctx.getString(R.string.w_more, rows.size - n), MUT, alpha, GlanceModifier.clickable(openApp()))
@@ -347,7 +365,7 @@ internal fun todayRowsThatFit(heightDp: Float, showNext: Boolean, count: Int): I
             style = TextStyle(color = DONE, fontSize = 13.sp, fontWeight = FontWeight.Bold))
         Text(x.title, modifier = GlanceModifier.defaultWeight().padding(start = 4.dp).clickable(open), maxLines = 1,
             style = TextStyle(color = INK, fontSize = 14.sp))
-    } else CheckLine(x.done, actionRunCallback<TaskToggle>(actionParametersOf(ID to x.id)), x.title)
+    } else CheckLine(x.done, actionRunCallback<TaskToggle>(actionParametersOf(ID to x.id, TO to !x.done)), x.title)
 }
 
 /**
@@ -368,7 +386,7 @@ internal fun todayRowsThatFit(heightDp: Float, showNext: Boolean, count: Int): I
 
 @Composable private fun HabitLine(h: Triple<Habit, Int, Boolean>, alpha: Int) = RowTile(alpha) {
     val (habit, v, done) = h
-    if (habit.type == HabitType.Tick) CheckLine(done, actionRunCallback<HabitTick>(actionParametersOf(ID to habit.id)), "${habit.icon} ${habit.name}")
+    if (habit.type == HabitType.Tick) CheckLine(done, actionRunCallback<HabitTick>(actionParametersOf(ID to habit.id, TO to !done)), "${habit.icon} ${habit.name}")
     else {
         Text("${habit.icon} ${habit.name}", modifier = GlanceModifier.defaultWeight().padding(vertical = 8.dp), maxLines = 1,
             style = TextStyle(color = if (done) MUT else INK, fontSize = 14.sp))
@@ -399,16 +417,22 @@ private data class RoutineTile(val m: Routine, val done: Boolean)
  * The routines to show: the ones picked in setup (none = all of them), only those planned today (weekdays, kind of
  * day, not skipped), in time order. Finished ones are left out, or kept and shown as done, as the setup says.
  */
-private suspend fun loadRoutines(setup: WidgetSetup): List<RoutineTile> {
+private suspend fun loadRoutines(setup: WidgetSetup): Pair<List<RoutineTile>, Int> {
     val dao = Repo.dao; val d = routineDay(); val day = LocalDate.parse(d); val dw = dowOf(day)
     val kind = kindOf(day, DayRepo.kindSetup())
     val skipped = dao.skipsOn(d).map { it.momentId }.toSet()
     val done = dao.runsOn(d).map { it.momentId }.toSet()
     val all = dao.routinesOnce().filter { it.type == RoutineType.Routine }
     val pool = if (setup.routines.isEmpty()) all else all.filter { it.id in setup.routines }
-    return pool.filter { routinePlanned(it, dw, kind, it.id in skipped) }.sortedBy { it.usualTime ?: NO_TIME }
-        .map { RoutineTile(it, it.id in done) }
-        .filter { setup.doneRoutines == "dim" || !it.done }
+    val today = pool.filter { routinePlanned(it, dw, kind, it.id in skipped) }.sortedBy { it.usualTime ?: NO_TIME }
+    val list = today.map { RoutineTile(it, it.id in done) }.filter { setup.doneRoutines == "dim" || !it.done }
+    // what an empty widget says: "All done" only when there were routines today and they're done (F-WID-02)
+    val empty = when {
+        pool.isEmpty() -> R.string.w_routines_none
+        today.isEmpty() -> R.string.w_routines_none_today
+        else -> R.string.w_routines_all_done
+    }
+    return list to empty
 }
 
 class RoutinesWidget : GlanceAppWidget() {
@@ -418,7 +442,7 @@ class RoutinesWidget : GlanceAppWidget() {
         val session = start(context, id) { setup -> loadRoutines(setup) }
         val setupOpen = setupAction(context, appWidgetIdOf(context, id))
         provideContent {
-            val (alpha, _, list) = live(session)
+            val (alpha, _, loaded) = live(session); val (list, empty) = loaded
             val ctx = LocalContext.current; val size = LocalSize.current
             // as many as fit the widget's width and height (RoutineGrid); the rest stay in the app. 8 dp padding, and the
             // title only when it doesn't cost a routine. The settings button sits in the title row, or without a title
@@ -431,7 +455,7 @@ class RoutinesWidget : GlanceAppWidget() {
             Shell(alpha, pad = 8.dp, setup = setupOpen) {
                 if (showTitle) Title(ctx.getString(R.string.w_routines), ACC, alpha, GlanceModifier.clickable(openApp()))
                 if (list.isEmpty()) {
-                    Text(ctx.getString(R.string.w_routines_all_done), modifier = GlanceModifier.clickable(openApp()),
+                    Text(ctx.getString(empty), modifier = GlanceModifier.clickable(if (empty == R.string.w_routines_none) setupOpen else openApp()),
                         style = TextStyle(color = MUT, fontSize = 13.sp))
                     return@Shell
                 }

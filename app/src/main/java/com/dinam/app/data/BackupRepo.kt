@@ -63,7 +63,17 @@ object BackupRepo {
      * Reads and checks a backup file without changing anything: right format, a database this app can open (an older
      * one is upgraded in the copy). On success the checked copy waits in the cache for [import].
      */
-    suspend fun inspect(ctx: Context, uri: Uri): Check = withContext(Dispatchers.IO) {
+    suspend fun inspect(ctx: Context, uri: Uri): Check =
+        // a copy that failed the check isn't kept in the cache (F-DAT-16)
+        checkCopy(ctx, uri).also { if (it !is Check.Ok) discard(ctx) }
+
+    /**
+     * Deletes the checked copy waiting for [import]: the import was cancelled, everything was erased, or Dinam started
+     * with no import under way. Nothing of a backup is left in the cache (F-DAT-16).
+     */
+    suspend fun discard(ctx: Context) = withContext(Dispatchers.IO) { importDir(ctx).listFiles()?.forEach { it.delete() }; Unit }
+
+    private suspend fun checkCopy(ctx: Context, uri: Uri): Check = withContext(Dispatchers.IO) {
         val dir = importDir(ctx); dir.listFiles()?.forEach { it.delete() }
         var manifest: JSONObject? = null
         try {
@@ -115,6 +125,9 @@ object BackupRepo {
             db.beginTransaction()
             try {
                 tables.forEach { t ->
+                    // this phone's reminder bookkeeping stays: what it has shown and snoozed (F-DAT-17). The old phone's
+                    // copy made reminders already shown today show again
+                    if (t in PHONE_ONLY_TABLES) return@forEach
                     db.execSQL("DELETE FROM `$t`")
                     if (t !in inBackup) return@forEach
                     // the columns both versions have (an older backup was upgraded in inspect, so normally all of them)
@@ -157,12 +170,16 @@ object BackupRepo {
      */
     suspend fun finishImport(ctx: Context) = withContext(Dispatchers.IO) {
         val pending = pendingSettings(ctx)
-        if (Repo.dao.notified().none { it.key == IMPORT_PENDING }) { pending.delete(); return@withContext }
-        pending.takeIf { it.exists() }?.let { SettingsRepo.store.fromJson(JSONObject(it.readText())) }
+        // no import under way: a copy left from one that was checked and never done goes too (F-DAT-16)
+        if (Repo.dao.notified().none { it.key == IMPORT_PENDING }) { pending.delete(); discard(ctx); return@withContext }
+        // this phone's own state stays: sleeping, wrapped up, last glass, last export (F-DAT-17)
+        pending.takeIf { it.exists() }?.let { SettingsRepo.store.fromJson(JSONObject(it.readText()), SettingsRepo.store.phoneOnly) }
         SettingsRepo.store.welcome(true, SettingsRepo.current().welcomeAnswers)   // a restored phone doesn't need the welcome again
         Repo.dao.delNotified(IMPORT_PENDING); pending.delete()
     }
     private const val IMPORT_PENDING = "import:settings-pending"
+    /** Tables an import leaves as they are: this phone's reminder bookkeeping (F-DAT-17). */
+    private val PHONE_ONLY_TABLES = setOf("notified", "snoozes")
     private fun pendingSettings(ctx: Context) = File(ctx.filesDir, "import-settings.json")
 
     /**

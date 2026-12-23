@@ -76,6 +76,8 @@ class Vm(app: Application, private val handle: androidx.lifecycle.SavedStateHand
     val medTimes = MedicineRepo.medTimes.asState(emptyList())
     /** a medicine's dose times, "HH:mm", earliest first */
     fun timesOf(medId: String) = medTimes.value.filter { it.medId == medId }.map { it.time }
+    /** Each medicine with its dose times, one list per change (plan history keys on it). */
+    val medPlans by derivedStateOf { val ts = medTimes.value.groupBy({ it.medId }, { it.time }); meds.value.map { MedPlan(it, ts[it.id].orEmpty()) } }
     val active = RoutineRepo.active.asState(null)
     val taskDone = windowed { Repo.dao.taskDoneSince(it) }.asState(emptyList())
     val kinds = DayRepo.kinds.asState(emptyList())

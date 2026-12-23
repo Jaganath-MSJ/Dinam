@@ -416,16 +416,16 @@ fun BackupSettings(vm: Vm) {
         val what = backupCounts(androidx.compose.ui.platform.LocalResources.current, info.routines, info.habits, info.tasks, info.meds, info.days)
         DfDialog(stringResource(R.string.bk_import_q), confirm = stringResource(R.string.bk_replace) to {
             pending = null; vm.act { if (BackupRepo.import(ctx)) vm.say(msgImported) else vm.say(msgBad) } },
-            onDismissRequest = { pending = null }, text = stringResource(R.string.bk_import_body,
+            onDismissRequest = { pending = null; vm.act { BackupRepo.discard(ctx) } }, text = stringResource(R.string.bk_import_body,
                 JDateFormat.getDateInstance(JDateFormat.MEDIUM).format(java.util.Date(info.exportedAt)), what),
-            dismiss = stringResource(R.string.cancel) to { pending = null }, destructive = true)
+            dismiss = stringResource(R.string.cancel) to { pending = null; vm.act { BackupRepo.discard(ctx) } }, destructive = true)
     }
     if (confirmErase) DfDialog(stringResource(R.string.bk_erase_q), confirm = stringResource(R.string.bk_erase) to {
         confirmErase = false
         // the welcome opens once the erase is done and the app sees the empty settings: opened at once, it took the old
         // name into "Your name" and saved it again (TC-WEL-028)
         vm.act {
-            Repo.resetAll(); SettingsRepo.store.welcome(false, emptyList())
+            Repo.resetAll(); BackupRepo.discard(ctx); SettingsRepo.store.welcome(false, emptyList())
             kotlinx.coroutines.withTimeoutOrNull(3_000) {
                 androidx.compose.runtime.snapshotFlow { vm.prefs.value }.first { !it.welcomeDone && it.name.isEmpty() } }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -450,13 +450,25 @@ fun AboutSettings(vm: Vm) {
                 onClick = { vm.nav.open(Route.Privacy) })
             DfListRow(stringResource(R.string.ab_licences), leading = { DfIconTile(Icons.Filled.Info, Hue.slate) },
                 trailing = { Chevron() }, onClick = { vm.nav.open(Route.Licences) })
-            DfListRow(stringResource(R.string.ab_rate), leading = { DfIconTile(Icons.Filled.Star, Hue.amber) }, divider = false, onClick = {
-                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, ("market://details?id=" + ctx.packageName).toUri())) }
-                    .onFailure { ctx.startActivity(Intent(Intent.ACTION_VIEW,
-                        ("https://play.google.com/store/apps/details?id=" + ctx.packageName).toUri())) } })
+            // the Play Store, else a browser, else a message: a phone with neither crashed here (F-WID-25)
+            val noStore = stringResource(R.string.ab_no_store)
+            DfListRow(stringResource(R.string.ab_rate), leading = { DfIconTile(Icons.Filled.Star, Hue.amber) }, onClick = {
+                if (!openFirst(ctx, Intent(Intent.ACTION_VIEW, ("market://details?id=" + ctx.packageName).toUri()),
+                        Intent(Intent.ACTION_VIEW, ("https://play.google.com/store/apps/details?id=" + ctx.packageName).toUri()))) vm.say(noStore) })
+            // Send feedback (the spec's About row, F-DAT-13): an email to the address in the privacy policy
+            val email = stringResource(R.string.contact_email); val noMail = stringResource(R.string.ab_no_mail, email)
+            val subject = stringResource(R.string.ab_feedback_subject, BuildConfig.VERSION_NAME, android.os.Build.VERSION.RELEASE)
+            DfListRow(stringResource(R.string.ab_feedback), subtitle = email, leading = { DfIconTile(Icons.Filled.Email, Hue.blue) },
+                divider = false, onClick = {
+                    if (!openFirst(ctx, Intent(Intent.ACTION_SENDTO, "mailto:".toUri()).putExtra(Intent.EXTRA_EMAIL, arrayOf(email))
+                            .putExtra(Intent.EXTRA_SUBJECT, subject))) vm.say(noMail) })
         }
     }
 }
+
+/** Starts the first of [intents] some app can handle; false when none can. */
+private fun openFirst(ctx: android.content.Context, vararg intents: Intent): Boolean =
+    intents.any { i -> runCatching { ctx.startActivity(i) }.isSuccess }
 
 @Composable
 fun PrivacyPage(vm: Vm) = SettingsPage(vm, stringResource(R.string.ab_privacy)) {

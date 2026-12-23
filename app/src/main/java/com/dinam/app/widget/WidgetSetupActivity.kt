@@ -57,7 +57,8 @@ class WidgetSetupActivity : ComponentActivity() {
             setContent {
                 val dark = when (prefs.theme) { Theme.Light -> false; Theme.Dark -> true; Theme.Follow -> isSystemInDarkTheme() }
                 DfTheme(dark) {
-                    var s by remember { mutableStateOf(start) }
+                    // kept through a rotation or a dark-mode change, which recreate the screen (F-WID-19)
+                    var s by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = SetupSaver) { mutableStateOf(start) }
                     Column(Modifier.fillMaxSize().background(Df.colors.bg).systemBarsPadding()) {
                         DfTopBar(stringResource(when (kind) { Kind.Today -> R.string.ws_title_today
                             Kind.Routines -> R.string.ws_title_routines }), onBack = { finish() })
@@ -123,3 +124,8 @@ class WidgetSetupActivity : ComponentActivity() {
     }
 }
 
+/** A widget setup as text, for rememberSaveable (F-WID-19). */
+private val SetupSaver = androidx.compose.runtime.saveable.Saver<WidgetSetup, ArrayList<String>>(
+    save = { arrayListOf(it.show.joinToString(","), it.routines.joinToString(","), it.doneRoutines) },
+    restore = { WidgetSetup(it[0].split(',').filter(String::isNotEmpty).toSet(), it[1].split(',').filter(String::isNotEmpty), it[2]) },
+)

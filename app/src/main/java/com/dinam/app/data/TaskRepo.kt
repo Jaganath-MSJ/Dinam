@@ -26,6 +26,11 @@ object TaskRepo {
         val t = dao.task(id) ?: return@tx
         if (t.done) markOpen(t) else markDone(t); Repo.touch()
     }
+    /** Sets task [id] to [done]; already so: nothing changes (a widget showing an old state, F-WID-12). */
+    suspend fun setTaskDone(id: String, done: Boolean) = Repo.tx {
+        val t = dao.task(id) ?: return@tx
+        if (t.done != done) { if (done) markDone(t) else markOpen(t); Repo.touch() }
+    }
     /** Every task completion goes through here so the day is also recorded in `task_done` (history for Stats). */
     suspend fun markDone(t: Task, now: Long = nowMs()) {
         // dated with the app day, like everything on Today (B1)

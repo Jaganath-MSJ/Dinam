@@ -13,6 +13,9 @@
     <string name="w_add">+%s</string>
     <string name="w_of">of %s</string>
     <string name="w_routines_all_done">All done for today</string>
+    <string name="w_routines_none">No routines to show. Tap to choose.</string>
+    <string name="w_routines_none_today">No routines today</string>
+    <string name="w_choose_show">Nothing to show. Tap to choose.</string>
     <string name="w_routine_done_desc">%s, done today</string>
     <string name="w_settings_desc">Widget settings</string>
     <string name="w_done_desc">%s, done</string>
@@ -43,4 +46,5 @@
     <string name="sc_task">Add a task</string>
     <string name="sc_task_long">Add a task</string>
     <string name="sc_water_added">Added %1$s. %2$s today.</string>
+    <string name="sc_water_full">Nothing added: %s today is the most Dinam counts.</string>
 </resources>

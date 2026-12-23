@@ -67,9 +67,12 @@ fun WelcomeScreen(vm: Vm) {
     var pendingImport by remember { mutableStateOf<BackupRepo.Info?>(null) }
     val steps = listOfNotNull(Step.Hello, Step.Groups, Step.Plan, if ("health" in answers) Step.Meds else null, Step.Day, Step.Remind)
     val idx = steps.indexOf(step).coerceAtLeast(0)
+    // opened again from Settings: start from the wake-up and sleep times already set, not the suggested ones (F-WID-05)
+    val again = rememberSaveable { vm.prefs.value.welcomeDone }
     fun build(skip: Boolean = false) {
-        skipped = skip; val p = welcomePlan(answers, skip)
-        rows = p.routines.map { WelcomeRepo.Row(it.key, it.time, true) }
+        skipped = skip; val p = welcomePlan(answers, skip); val pr = vm.prefs.value
+        rows = p.routines.map { WelcomeRepo.Row(it.key, when {
+            again && it.key == "wake" -> pr.wakeMin; again && it.key == "sleep" -> pr.sleepMin; else -> it.time }, true) }
         habits = p.habits; meds = p.medicine || vm.meds.value.isNotEmpty(); dayTypes = false
     }
     fun finish(reminders: Boolean) {
@@ -78,6 +81,17 @@ fun WelcomeScreen(vm: Vm) {
         vm.nav.welcomeFinished()   // and the page a shortcut opened meanwhile (TC-SHC-011)
     }
     fun next() { step = steps[(idx + 1).coerceAtMost(steps.lastIndex)] }
+    // the same checks as Settings › Profile, on every step that sets a time (F-WID-03): the sleep time is before
+    // midnight (the day ends then), and not the same as the wake-up time (F-REM-16)
+    val midnight = stringResource(R.string.pf_sleep_midnight); val same = stringResource(R.string.pf_same)
+    val setTimes: (List<WelcomeRepo.Row>) -> Unit = { new ->
+        val w = new.find { it.key == "wake" }?.time; val s = new.find { it.key == "sleep" }?.time
+        when {
+            s != null && s < 12 * 60 && s != rows.find { it.key == "sleep" }?.time -> vm.say(midnight)
+            w != null && w == s -> vm.say(same)
+            else -> rows = new
+        }
+    }
     BackHandler(enabled = idx > 0) { step = steps[idx - 1] }
     // refused: reminders are saved off, not on with nothing ever shown (F-WID-06)
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -99,9 +113,9 @@ fun WelcomeScreen(vm: Vm) {
             when (step) {
                 Step.Hello -> HelloStep()
                 Step.Groups -> GroupsStep(answers) { answers = it }
-                Step.Plan -> PlanStep(plan, rows, { rows = it }, habits, { habits = it }, meds, { meds = it }, track, { track = it })
+                Step.Plan -> PlanStep(plan, rows, setTimes, habits, { habits = it }, meds, { meds = it }, track, { track = it })
                 Step.Meds -> MedsStep(vm)
-                Step.Day -> DayStep(plan, answers, rows, { rows = it }, name, { name = it }, dayTypes, { dayTypes = it })
+                Step.Day -> DayStep(plan, answers, rows, setTimes, name, { name = it }, dayTypes, { dayTypes = it })
                 Step.Remind -> RemindStep()
             }
             Spacer(Modifier.height(Space.xl))
@@ -138,10 +152,10 @@ fun WelcomeScreen(vm: Vm) {
         val msgImported = stringResource(R.string.bk_imported)
         DfDialog(stringResource(R.string.bk_import_q), confirm = stringResource(R.string.bk_replace) to {
             pendingImport = null; vm.act { if (BackupRepo.import(ctx)) { vm.say(msgImported); vm.nav.close(Route.Welcome) } } },
-            onDismissRequest = { pendingImport = null },
+            onDismissRequest = { pendingImport = null; vm.act { BackupRepo.discard(ctx) } },
             text = stringResource(R.string.bk_import_body, java.text.DateFormat.getDateInstance().format(java.util.Date(info.exportedAt)),
                 backupCounts(androidx.compose.ui.platform.LocalResources.current, info.routines, info.habits, info.tasks, info.meds, info.days)),
-            dismiss = stringResource(R.string.cancel) to { pendingImport = null })
+            dismiss = stringResource(R.string.cancel) to { pendingImport = null; vm.act { BackupRepo.discard(ctx) } })
     }
 }
 
@@ -241,10 +255,7 @@ private fun DayStep(plan: WelcomePlan, answers: List<String>, rows: List<Welcome
         DfTimeField(stringResource(R.string.pf_wake), hhmm(wake),
             { v -> setRows(rows.map { if (it.key == "wake") it.copy(time = tmin(v) ?: it.time) else it }) }, Modifier.weight(1f))
         DfTimeField(stringResource(R.string.pf_sleep), hhmm(sleep),
-            { v ->
-                val m = tmin(v) ?: sleep
-                if (m >= 12 * 60) setRows(rows.map { if (it.key == "sleep") it.copy(time = m) else it })
-            }, Modifier.weight(1f))
+            { v -> setRows(rows.map { if (it.key == "sleep") it.copy(time = tmin(v) ?: sleep) else it }) }, Modifier.weight(1f))
     }
     val preset = KIND_PRESETS[suggestedPreset(answers)]
     DfCard(Modifier.padding(top = Space.m), padding = PaddingValues(horizontal = Space.l, vertical = 2.dp)) {

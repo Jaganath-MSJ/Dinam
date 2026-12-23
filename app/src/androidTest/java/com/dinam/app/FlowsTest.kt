@@ -72,6 +72,22 @@ class FlowsTest {
         }
     }
 
+    /** F-WID-05: the welcome shown again from Settings keeps the wake-up and sleep times already set. */
+    @Test fun welcomeAgainKeepsYourTimes() {
+        runBlocking { SettingsRepo.store.wake("05:45"); SettingsRepo.store.sleepTime("22:15"); SettingsRepo.store.welcome(true, emptyList()) }
+        compose.runOnUiThread { vm.nav.open(Route.Welcome) }
+        click("Get started")
+        click("Study"); click("Continue")
+        waitText("Your starting plan"); click("Continue")
+        waitText("Your day"); click("Continue")
+        waitText("Reminders"); click("Not now")
+        compose.waitUntil(UI_WAIT_MS) { runBlocking { dao.routinesOnce().any { it.mkey == "college" } } }
+        runBlocking {
+            val p = SettingsRepo.current()
+            assertEquals("05:45", p.wake); assertEquals("22:15", p.sleep)
+        }
+    }
+
     /** Adding a medicine opens its editor page; coming back, the welcome still has its plan (found 6 Dec 2026). */
     @Test fun welcomeKeepsThePlanAfterAddingAMedicine() {
         runBlocking { SettingsRepo.store.welcome(false, emptyList()); dao.routinesOnce().forEach { dao.delRoutine(it.id) } }

@@ -46,6 +46,14 @@ object HabitRepo {
         val h = dao.habit(id) ?: return; val t = routineDay(); val cur = logVal(t, id)
         setLog(t, id, if (cur > 0) 0 else if (h.type == HabitType.Count) h.goal else 1)
     }
+    /**
+     * Sets a tick habit to [done] today. A widget sends what its tap means (tick or untick), not "toggle": one showing
+     * an old state flipped a done habit back (F-WID-12). Already so: nothing changes.
+     */
+    suspend fun setHabitDone(id: String, done: Boolean) {
+        val h = dao.habit(id) ?: return; val t = routineDay()
+        if ((logVal(t, id) > 0) != done) setLog(t, id, if (!done) 0 else if (h.type == HabitType.Count) h.goal else 1)
+    }
     suspend fun bumpHabit(id: String, d: Int) {
         val h = dao.habit(id) ?: return; val t = routineDay()
         // the goal caps "+", but never lowers a value already above it (the goal was lowered: 8 of 5 stays 8, "+" made

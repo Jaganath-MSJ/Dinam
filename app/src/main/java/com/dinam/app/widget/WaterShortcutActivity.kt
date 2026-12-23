@@ -23,10 +23,13 @@ class WaterShortcutActivity : ComponentActivity() {
                 startActivity(android.content.Intent(this@WaterShortcutActivity, com.dinam.app.MainActivity::class.java)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); finish(); return@launch
             }
-            val glass = SettingsRepo.current().glassMl
+            val glass = SettingsRepo.current().glassMl; val before = WaterRepo.ml(routineDay())
             WaterRepo.addMl(glass)
             Repo.settle()   // widgets and reminders updated before the activity (and maybe the process) goes
-            Toast.makeText(applicationContext, getString(R.string.sc_water_added, fmtMl(glass), fmtMl(WaterRepo.ml(routineDay()))), Toast.LENGTH_SHORT).show()
+            // what was really added: at the 10 L cap nothing is, and it says so, not "Added 250 ml" (F-WID-23)
+            val now = WaterRepo.ml(routineDay()); val added = now - before
+            val msg = if (added > 0) getString(R.string.sc_water_added, fmtMl(added), fmtMl(now)) else getString(R.string.sc_water_full, fmtMl(now))
+            Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
             finish()
         }
     }

@@ -8,9 +8,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-private val Context.ds by preferencesDataStore("dinam_settings")
+/**
+ * A damaged settings file is replaced instead of stopping the app with "Dinam can't open your data" (F-DAT-06): the
+ * settings go back to their defaults and the data is untouched. The one-time steps are marked done, since this phone
+ * already has data: the 1.1.0 upgrade would reset the wake-up and sleep routines' times, and the welcome would start over.
+ */
+internal val settingsReset = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler<Preferences> { e ->
+    com.dinam.app.logError("settings file damaged, reset", e)
+    mutablePreferencesOf(booleanPreferencesKey("no_sample") to true, booleanPreferencesKey("v6_upgraded") to true,
+        booleanPreferencesKey("welcome_done") to true)
+}
+private val Context.ds by preferencesDataStore("dinam_settings", corruptionHandler = settingsReset)
 /** A separate settings file for instrumented tests, so running them never resets the user's settings (ISS-33). */
-private val Context.testDs by preferencesDataStore("dinam_settings_test")
+private val Context.testDs by preferencesDataStore("dinam_settings_test", corruptionHandler = settingsReset)
 fun appSettings(ctx: Context): DataStore<Preferences> = ctx.applicationContext.ds
 fun testSettings(ctx: Context): DataStore<Preferences> = ctx.applicationContext.testDs
 
@@ -177,17 +187,35 @@ class PrefsStore(private val store: DataStore<Preferences>) {
         }
         return o
     }
-    /** Replaces every setting with the ones in [o] (from [toJson]). All or nothing: a bad file changes nothing. */
-    suspend fun fromJson(o: org.json.JSONObject) { val apply = decode(o); set { p -> p.clear(); apply(p) } }
+    /**
+     * Replaces every setting with the ones in [o] (from [toJson]), except [keep], which stay as they are. All or
+     * nothing: a bad file changes nothing.
+     */
+    suspend fun fromJson(o: org.json.JSONObject, keep: (String) -> Boolean = { false }) {
+        val apply = decode(o, keep)
+        set { p ->
+            val mine = p.asMap().filterKeys { keep(it.name) }
+            p.clear(); apply(p)
+            @Suppress("UNCHECKED_CAST") mine.forEach { (k, v) -> p[k as Preferences.Key<Any>] = v }
+        }
+    }
+    /**
+     * This phone's own state, which an import keeps (F-DAT-17): asleep or not and since when, the day it wrapped up,
+     * its last glass (water reminders count from it) and its last export.
+     */
+    private val phoneOnlyKeys: Set<String> = setOf(K.sleeping, K.ss, K.wrapped, K.lastGlass, K.lastExport).map { it.name }.toSet()
+    /** ...and this phone's widget setups, which belong to its own widgets: the old phone's ids mean nothing here (F-WID-14). */
+    val phoneOnly: (String) -> Boolean = { it in phoneOnlyKeys || it.startsWith("widget_") }
     /**
      * Reads a settings file without changing anything; throws when it can't be read. An import checks it before it
      * touches the database (F-DAT-05: a bad file used to fail after the data had already been replaced).
      */
     fun check(o: org.json.JSONObject) { decode(o) }
-    private fun decode(o: org.json.JSONObject): (MutablePreferences) -> Unit {
+    private fun decode(o: org.json.JSONObject, skip: (String) -> Boolean = { false }): (MutablePreferences) -> Unit {
         // every value read now (a bad one throws here), written later in one edit
         val sets = mutableListOf<(MutablePreferences) -> Unit>()
         for (k in o.keys()) {
+            if (skip(k)) continue
             val e = o.getJSONObject(k)
             when (e.getString("t")) {
                 "b" -> { val v = e.getBoolean("v"); sets += { p -> p[booleanPreferencesKey(k)] = v } }
@@ -224,6 +252,12 @@ class PrefsStore(private val store: DataStore<Preferences>) {
     suspend fun widgetSetup(id: Int): WidgetSetup = decodeWidget(store.data.first().typed(K.widget(id)))
     suspend fun widgetSetup(id: Int, w: WidgetSetup) = set { it[K.widget(id)] = encodeWidget(w) }
     suspend fun removeWidget(id: Int) = set { it.remove(K.widget(id)) }
+    /** Android restored widgets with new ids (a new phone, a launcher backup): each keeps its setup (F-WID-14). */
+    suspend fun moveWidgets(old: IntArray, new: IntArray) = set { p ->
+        val setups = old.map { p[K.widget(it)] }
+        old.forEach { p.remove(K.widget(it)) }
+        new.forEachIndexed { i, id -> setups.getOrNull(i)?.let { p[K.widget(id)] = it } }
+    }
 
     companion object {
         /** Seven slots, Sunday first, "|"-separated; an empty slot = none. Kind ids never contain "|". */

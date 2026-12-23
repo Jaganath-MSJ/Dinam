@@ -21,12 +21,18 @@ object MedicineRepo {
 
     /** Saves a medicine and replaces its dose times ("HH:mm", already checked). */
     suspend fun save(m: Medicine, times: List<String>) {
-        Repo.tx { dao.putMed(m); dao.delTimesOf(m.id); times.distinct().forEach { dao.putMedTime(MedTime(m.id, it)) } }
+        Repo.tx {
+            (dao as? HistoryDao)?.keepMedicine(m.id, MedPlan(m, times.distinct()))   // past days keep their doses (F-DAT-07)
+            dao.putMed(m); dao.delTimesOf(m.id); times.distinct().forEach { dao.putMedTime(MedTime(m.id, it)) }
+        }
         Repo.touch()   // re-plan reminders and the exact alarm now, not at the next 15-minute pass (B3)
     }
     /** Turns a medicine's reminders on or off. */
-    suspend fun setEnabled(m: Medicine, on: Boolean) { dao.putMed(m.copy(enabled = on)); Repo.touch() }
-    suspend fun delete(id: String) { Repo.tx { dao.delMed(id); dao.delTimesOf(id) }; Repo.touch() }
+    suspend fun setEnabled(m: Medicine, on: Boolean) {
+        Repo.tx { (dao as? HistoryDao)?.keepMedicine(m.id, MedPlan(m.copy(enabled = on), dao.timesOf(m.id))); dao.putMed(m.copy(enabled = on)) }
+        Repo.touch()
+    }
+    suspend fun delete(id: String) { Repo.tx { (dao as? HistoryDao)?.keepMedicine(id, null); dao.delMed(id); dao.delTimesOf(id) }; Repo.touch() }
     /** MedLog rows are per dose: medId is "<medicineId>@<HH:mm>" so taking 09:00 doesn't hide 21:00. */
     fun doseKey(medId: String, time: String) = "$medId@$time"
     fun medNotifKey(medId: String, date: String, time: String) = "med:$medId:$date:$time"

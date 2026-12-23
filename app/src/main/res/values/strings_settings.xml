@@ -21,7 +21,7 @@
     <string name="md_blocked">Medicine notifications are turned off for Dinam in Android settings, so doses won\'t be shown.</string>
     <string name="set_look_sum">%1$s, widgets %2$s</string>
     <string name="set_backup_sum">Export, import, phone backup %s</string>
-    <string name="set_about_sum">Privacy, licences, rate</string>
+    <string name="set_about_sum">Privacy, licences, rate, feedback</string>
     <string name="set_welcome_again">Show the welcome screens again</string>
     <string name="set_footer">%s. Your data stays on this phone.</string>
 
@@ -138,6 +138,11 @@
     <string name="ab_privacy">Privacy policy</string>
     <string name="ab_licences">Open-source licences</string>
     <string name="ab_rate">Rate Dinam</string>
+    <string name="ab_no_store">No app on this phone can open the Play Store.</string>
+    <string name="ab_feedback">Send feedback</string>
+    <string name="ab_feedback_subject">Dinam feedback (version %1$s, Android %2$s)</string>
+    <string name="ab_no_mail">No email app on this phone. Write to %s.</string>
+    <string name="contact_email" translatable="false">jagan.msjc@gmail.com</string>
     <string name="ab_privacy_text">Everything you enter stays on your phone. Dinam has no account, no ads and no analytics, and doesn\'t collect, sell or share your information with anyone.\n\nIt keeps, only on this phone: your name and wake-up and sleep times; routines and when you finish them; habits; tasks; water; medicines and when you take them; sleep and work hours worked out from your routines; kinds of day; and your settings. It doesn\'t use the internet to send or receive your data.\n\nPermissions: notifications (reminders; the app works without them), alarms and reminders (only for exact medicine alarms, if you turn them on), and run at start-up (to set reminders again after a restart). It doesn\'t ask for location, contacts, camera, microphone, photos or files.\n\nBackups: if Android\'s phone backup is on, Android may keep an encrypted copy in your own Google account; you can turn this off in Backup and data. Export to a file saves your data to a file you choose; keep it safe.\n\nDinam is not a medical device and doesn\'t diagnose, treat, cure or prevent any condition.</string>
     <string name="ab_licences_intro">Dinam is built with open-source software. Thank you to everyone who made it.</string>
 

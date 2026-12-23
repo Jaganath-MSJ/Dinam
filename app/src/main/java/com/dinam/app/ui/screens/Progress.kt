@@ -89,7 +89,10 @@ private fun DayView(vm: Vm, d: LocalDate, today: LocalDate, first: LocalDate, ea
     val label = when (d) { today -> stringResource(R.string.pr_today_x,
         fmtLongDate(d)); today.minusDays(1) -> stringResource(R.string.pr_yesterday_x, fmtLongDate(d)); else -> fmtLongDate(d) }
     NavRow(label, d.isAfter(first), !isToday, earlier, later)
-    if (d == first && !isToday) Text(stringResource(R.string.pr_started), style = Df.type.caption, color = Df.colors.mut,
+    // the real first day, not the earliest page (always at least yesterday, for Fix yesterday): the install day or the
+    // first day with data, whichever is earlier (F-DAT-11)
+    val started = listOfNotNull(vm.prefs.value.historyFrom, vm.firstDay.value).minOrNull()
+    if (d.toString() == started && !isToday) Text(stringResource(R.string.pr_started), style = Df.type.caption, color = Df.colors.mut,
         modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
     val sc = vm.scoreOn(d); val hs = vm.habitsOn(d); val rs = vm.routinesOn(d); val w = vm.habitsAt(d).find { it.id == WATER_ID }   // that day's goal
     val ml = vm.habitValue(WATER_ID, d)
@@ -174,7 +177,11 @@ private fun SleepWorkDay(vm: Vm, d: LocalDate) {
 /** Medicine doses that day: Taken, Missed, Due or Later. View only; not in the score. */
 @Composable
 private fun MedicineDay(vm: Vm, d: LocalDate, isToday: Boolean) {
-    val doses = vm.meds.value.filter { it.enabled }.flatMap { m -> vm.timesOf(m.id).map { m to it } }.sortedBy { tmin(it.second) }
+    // a past day shows the medicines and times it had, not today's list (F-DAT-07): plan history, and a medicine added
+    // later (before it had history) isn't on the days before it
+    val plans = if (isToday) vm.medPlans
+        else vm.history.medsOn(d.toString(), vm.medPlans).filter { it.med.createdAt < appDayEndMs(d.toString()) }
+    val doses = plans.filter { it.med.enabled }.flatMap { p -> p.times.map { p.med to it } }.sortedBy { tmin(it.second) }
     if (doses.isEmpty()) return
     SecHead(stringResource(R.string.medicine), trailing = stringResource(R.string.pr_not_counted))
     ListCard {
@@ -232,8 +239,8 @@ private fun WeekView(vm: Vm, today: LocalDate, wkBack: Int, earlier: () -> Unit,
         BarChart(days.mapIndexed { i, d -> Bar(water.getOrNull(i)?.toFloat() ?: 0f, d.format(ew)) }, goal.toFloat(), Df.colors.water,
             Modifier.padding(top = Space.s), height = 80, line = goal.toFloat())
     }
-    SleepWorkSummary(vm, days.map { if (it.isAfter(today)) null else vm.nightEnding(it) }, days.map { if (it.isAfter(today)) null else vm.workOn(it) },
-        stringResource(R.string.pr_this_week))
+    // only the days so far, like the month: "3 of 3 nights", not "3 of 7" on a Wednesday (F-DAT-15)
+    SleepWorkSummary(vm, past.map { vm.nightEnding(it) }, past.map { vm.workOn(it) }, stringResource(R.string.pr_this_week))
 }
 
 @Composable

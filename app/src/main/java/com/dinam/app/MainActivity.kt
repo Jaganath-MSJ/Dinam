@@ -65,20 +65,25 @@ class MainActivity : ComponentActivity() {
         // F-DAT-02: another app may open Dinam, but nothing it puts in the intent is used (a bad date crashed the app)
         if (!trusted) return
         if (!id.isNullOrBlank()) { vm.startRoutine(id); return }
+        // an editor with a draft stays open: a notification used to switch to Today, or swap the sheet, and the draft was
+        // lost (F-WID-10). Pages open on top of it and the day-type sheet over it; an editor sheet is left as it is
+        val pageDraft = vm.nav.backStack.any { it is Route.RoutineEdit || it is Route.TaskEdit || it is Route.MedEdit }
+        val sheetDraft = vm.uiSheet.let { it is UiSheet.Habit || it is UiSheet.KindEdit || it is UiSheet.FixYesterday }
+        fun toToday() { if (!pageDraft && !sheetDraft) vm.nav.selectTab(Route.Tab.Today) }
         when (open) {
-            Open.WRAP -> { vm.nav.selectTab(Route.Tab.Today); vm.nav.openFromOutside(Route.WrapUp) }
+            Open.WRAP -> { toToday(); vm.nav.openFromOutside(Route.WrapUp) }
             Open.RUNNER -> vm.runner = true
-            Open.KIND -> { vm.nav.selectTab(Route.Tab.Today)   // a date that can't be read means today, not a crash
+            Open.KIND -> if (!sheetDraft) { toToday()   // a date that can't be read means today, not a crash
                 vm.uiSheet = UiSheet.Kind(arg.takeIf { runCatching { java.time.LocalDate.parse(it) }.isSuccess } ?: com.dinam.app.data.routineDay()) }
-            Open.TASK -> vm.uiSheet = UiSheet.TaskView(arg, canEdit = false)
-            Open.TODAY -> vm.nav.selectTab(Route.Tab.Today)
+            Open.TASK -> if (!sheetDraft) vm.uiSheet = UiSheet.TaskView(arg, canEdit = false)
+            Open.TODAY -> toToday()
             Open.NEW_TASK -> vm.nav.openFromOutside(Route.TaskEdit(null))   // on top of what's open (TC-SHC-010), under the welcome
             // the shortcut can arrive before Vm has loaded, so read the database directly
             Open.NEXT -> lifecycleScope.launch {
                 // the data can't be opened: the problem screen is already showing (Repo.problem), not a crash (TC-SHC-013)
                 if (runCatching { Repo.init(applicationContext) }.isFailure) return@launch
                 val next = com.dinam.app.widget.nextRoutine()
-                if (next != null) vm.startRoutine(next.id) else vm.nav.selectTab(Route.Tab.Today)
+                if (next != null) vm.startRoutine(next.id) else toToday()
             }
         }
     }
