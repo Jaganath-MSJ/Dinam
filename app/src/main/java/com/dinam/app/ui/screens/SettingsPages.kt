@@ -9,6 +9,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -441,7 +444,13 @@ fun AboutSettings(vm: Vm) {
     val ctx = LocalContext.current
     SettingsPage(vm, stringResource(R.string.settings_about)) {
         Column(Modifier.fillMaxWidth().padding(vertical = Space.l), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("🌅", fontSize = 48.sp)
+            // the app logo as on the launcher and splash; the foreground has the adaptive icon's empty margin, so it's drawn
+            // larger than the tile and cropped
+            Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(colorResource(R.color.ic_launcher_background)),
+                contentAlignment = Alignment.Center) {
+                Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = null, modifier = Modifier.requiredSize(104.dp))
+            }
+            Spacer(Modifier.height(Space.s))
             Text(stringResource(R.string.app_name), style = Df.type.headline, color = Df.colors.ink)
             Text(stringResource(R.string.ab_version, BuildConfig.VERSION_NAME), style = Df.type.caption, color = Df.colors.mut)
         }

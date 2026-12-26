@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/Jaganath-MSJ/Dinam/blob/main/SECURITY.md
+    about: Please report security problems privately by email, not in an issue.
+  - name: Privacy policy
+    url: https://jaganath-msj.github.io/Dinam/privacy/
+    about: What Dinam stores, and where.
