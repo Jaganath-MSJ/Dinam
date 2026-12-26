@@ -131,7 +131,9 @@ fun intervalText(min: Int) = if (min < 120) stringResource(R.string.wa_min, min)
 fun ProfileSettings(vm: Vm) {
     val p = vm.prefs.value; val midnight = stringResource(R.string.pf_sleep_midnight); val same = stringResource(R.string.pf_same)
     SettingsPage(vm, stringResource(R.string.settings_profile)) {
-        DfTextField(stringResource(R.string.pf_name), p.name, { v -> vm.act { SettingsRepo.store.name(v.take(40)) } })
+        // the page's own copy: the saved name comes back too late to type against
+        var name by rememberSaveable { mutableStateOf(p.name) }
+        DfTextField(stringResource(R.string.pf_name), name, { v -> val n = v.take(40); if (n != name) { name = n; vm.act { SettingsRepo.store.name(n) } } })
         Row(Modifier.padding(top = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             // the same wake-up and sleep time would make the whole day quiet hours (F-REM-16)
             DfTimeField(stringResource(R.string.pf_wake), p.wake, { v ->

@@ -468,18 +468,40 @@ fun <T> DfSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -
 private fun Modifier.selectableGroupCompat() = this.then(Modifier.semantics { })
 
 /**
- * When the caller keeps less than was typed (a name cut to 40 characters, digits only, a 4-digit goal), its value
- * doesn't change, so the field would go on showing the rejected text (Dec 2026 tests TC-TOD-003, TC-HAB-014). Once
- * typing pauses, the field shows the caller's value again. The pause leaves callers that save asynchronously time
- * to catch up, so nothing typed is lost.
+ * Keeps a text field and the caller's copy of its text in step. The caller's copy comes back a moment after the letter,
+ * so on a slow phone it can be older than what's typed by now; the field used to go back to it and lose letters
+ * ("VitaminD" was saved as "VitminD", Dec 2026). [FieldEcho] tells such a late copy from a new value (a template,
+ * loaded data), which shows at once.
+ *
+ * When the caller keeps less than was typed (a name cut to 40 characters, digits only, a 4-digit goal), the field shows
+ * the caller's text again once typing pauses (Dec 2026 tests TC-TOD-003, TC-HAB-014).
  */
 @Composable
-fun ShowWhatWasKept(state: androidx.compose.foundation.text.input.TextFieldState, value: String, reset: (String) -> Unit) {
+fun KeepInStep(state: androidx.compose.foundation.text.input.TextFieldState, value: String, onChange: (String) -> Unit) {
+    val change by rememberUpdatedState(onChange)
+    val echo = remember(state) { FieldEcho(value) }
+    LaunchedEffect(value) { if (echo.isNew(value, state.text.toString())) state.setTextAndPlaceCursorAtEnd(value) }
+    LaunchedEffect(state) { snapshotFlow { state.text.toString() }.collect { echo.typed(it); change(it) } }
     val text = state.text.toString()
     LaunchedEffect(value, text) {
-        if (text == value) return@LaunchedEffect
         kotlinx.coroutines.delay(400)
-        if (state.text.toString() != value) reset(value)
+        if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
+        echo.settled()
+    }
+}
+
+/** What a field reported and hasn't had back from its caller yet (see [KeepInStep]). */
+internal class FieldEcho(private var last: String) {
+    private val sent = ArrayDeque<String>()
+    fun typed(text: String) { sent.addLast(text) }
+    /** Typing has paused: whatever hasn't come back by now won't. */
+    fun settled() = sent.clear()
+    /** The caller's text is now [value] while the field shows [text]: is it a new value for the field to show? */
+    fun isNew(value: String, text: String): Boolean {
+        val before = last; last = value
+        val i = sent.indexOf(value)
+        if (i >= 0) { repeat(i + 1) { sent.removeFirst() }; return false }   // the field's own text, coming back
+        return text == before && text != value   // still typing: wait for the pause
     }
 }
 
@@ -489,11 +511,7 @@ fun DfTextField(label: String, value: String, onChange: (String) -> Unit, modifi
                 placeholder: String = "", number: Boolean = false, singleLine: Boolean = true) {
     val c = Df.colors
     val state = androidx.compose.foundation.text.input.rememberTextFieldState(value)
-    val change by rememberUpdatedState(onChange)
-    // keep the field and the caller's value in step both ways
-    LaunchedEffect(value) { if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value) }
-    LaunchedEffect(state) { snapshotFlow { state.text.toString() }.collect { change(it) } }
-    ShowWhatWasKept(state, value) { state.setTextAndPlaceCursorAtEnd(it) }
+    KeepInStep(state, value, onChange)
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.field)).background(c.surf)
         .border(1.dp, c.line, RoundedCornerShape(Radius.field)).padding(horizontal = 14.dp, vertical = Space.s)) {
         Text(label, style = Df.type.caption, color = c.mut)

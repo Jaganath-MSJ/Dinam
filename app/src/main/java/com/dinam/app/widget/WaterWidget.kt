@@ -142,7 +142,11 @@ class WaterReceiver : AppWidgetProvider() {
         work("water widget update") { Repo.init(context.applicationContext); WaterWidget.drawAll(context.applicationContext) }
 }
 
-/** The Water widget's + button: adds a glass, redraws the widget at once, then waits for the rest to catch up. */
+/**
+ * The Water widget's + button: adds a glass and redraws the widget at once. It doesn't wait for the rest (the other
+ * widgets, water reminders) with Repo.settle(): Android hands over the next tap only when this one is done, so ten quick
+ * taps took seven seconds (Dec 2026). One refresh covers a burst of taps, and [runAfterTap] is there if the app is stopped.
+ */
 class WaterAddReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != WaterWidget.ACTION_ADD) return
@@ -152,7 +156,7 @@ class WaterAddReceiver : BroadcastReceiver() {
             Repo.init(app)
             if (ml > 0) WaterRepo.addMl(ml) else WaterRepo.addGlasses(1)
             WaterWidget.drawAll(app)   // the widget shows the new amount now, not after the background refresh
-            Repo.settle()              // the other widgets and water reminders, before Android may stop the process
+            com.dinam.app.notify.runAfterTap(app)
         }
     }
 }

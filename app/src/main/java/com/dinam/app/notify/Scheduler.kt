@@ -66,6 +66,16 @@ fun runNow(ctx: Context) {
 }
 
 /**
+ * After a tap on the Water widget, which doesn't wait for the refresh: if Android stops the app before the refresh is
+ * done, this pass runs in a new process and brings the other widgets and the reminders up to date. Returns once the pass
+ * is saved: from then on stopping the app can't lose it.
+ */
+suspend fun runAfterTap(ctx: Context) {
+    WorkManager.getInstance(ctx).enqueueUniqueWork("dinam-after-tap", ExistingWorkPolicy.REPLACE,
+        OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(5, TimeUnit.SECONDS).build()).await()
+}
+
+/**
  * After any change: re-plans the next reminder pass and the next exact medicine alarm, and refreshes the running
  * routine on the lock screen. Called from Repo.touch().
  */
@@ -86,7 +96,7 @@ suspend fun refresh(ctx: Context) {
     val dueAlready = dueNow(ctx, SettingsRepo.current(), now, plan).first.isNotEmpty()
     (if (dueAlready) minute else upcoming.minOfOrNull { it.at })?.let { at ->
         val delay = if (dueAlready) 0L
-            else java.time.Duration.between(now, now.toLocalDate().atStartOfDay().plusMinutes(at.toLong())).toMillis().coerceAtLeast(0)
+            else (com.dinam.app.atMs(now.toLocalDate(), at) - com.dinam.app.nowMs()).coerceAtLeast(0)
         val wm = WorkManager.getInstance(ctx)
         val running = runningNext
         val slot = if (running == NEXT_A) NEXT_B else NEXT_A
@@ -105,8 +115,8 @@ suspend fun refresh(ctx: Context) {
  * midnight and snoozed doses waited for background jobs that battery savers delay (F-REM-06).
  */
 internal suspend fun nextMedicineAt(plan: List<Notice>, shown: Set<String>, now: LocalDateTime): Long? {
-    val zone = ZoneId.systemDefault(); val nowMs = com.dinam.app.nowMs(); val minute = now.hour * 60 + now.minute
-    fun ms(date: java.time.LocalDate, min: Int) = date.atStartOfDay(zone).plusMinutes(min.toLong()).toInstant().toEpochMilli()
+    val nowMs = com.dinam.app.nowMs(); val minute = now.hour * 60 + now.minute
+    fun ms(date: java.time.LocalDate, min: Int) = com.dinam.app.atMs(date, min)
     val meds = plan.filter { it.kind == Kind.Med && it.key !in shown }
     val snoozes = Repo.dao.snoozes().filter { it.key.startsWith("med:") }.associate { it.key to it.until }
     val later = meds.filter { it.at > minute && it.date == now.toLocalDate().toString() }.map { ms(now.toLocalDate(), it.at) }

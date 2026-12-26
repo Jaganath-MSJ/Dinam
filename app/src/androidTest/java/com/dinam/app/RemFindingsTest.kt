@@ -68,6 +68,45 @@ class RemFindingsTest {
         assertTrue("back after the snooze, after midnight", k in keys())
     }
 
+    /**
+     * No pass ran between the dose and midnight (the phone was off, or a battery saver held the background jobs back):
+     * nothing marked the dose as held, and it was lost without a word (Dec 2026 pre-release check).
+     */
+    @Test fun aDoseWithNoPassBeforeMidnightStillComes() = runBlocking {
+        MedicineRepo.save(Medicine("quiet", "Vit", "", 10, overrideQuiet = false, enabled = true, createdAt = 0), listOf("23:30"))
+        MedicineRepo.save(Medicine("rings", "BP", "", 10, overrideQuiet = true, enabled = true, createdAt = 0), listOf("23:50"))
+        val quiet = MedicineRepo.medNotifKey("quiet", day1.toString(), "23:30"); val rings = MedicineRepo.medNotifKey("rings", day1.toString(), "23:50")
+        passAt(day1.atTime(23, 20))
+        passAt(day2.atTime(0, 5))
+        assertTrue("rings through quiet hours", rings in keys())
+        assertFalse("quiet: held", quiet in keys())
+        passAt(day2.atTime(6, 40))
+        assertTrue("shown once quiet hours end", quiet in keys())
+    }
+
+    /** Yesterday's dose comes late only while it can still matter, and never when it was taken. */
+    @Test fun aMissedDoseFromYesterdayHasALimit() = runBlocking {
+        MedicineRepo.save(Medicine("m1", "BP", "", 10, overrideQuiet = true, enabled = true, createdAt = 0), listOf("09:00", "20:00", "21:00"))
+        fun k(t: String) = MedicineRepo.medNotifKey("m1", day1.toString(), t)
+        dao.putMedLog(MedLog(day1.toString(), MedicineRepo.doseKey("m1", "21:00"), 1L, null))
+        passAt(day2.atTime(7, 0))   // the phone was off all of yesterday
+        assertTrue("11 hours late", k("20:00") in keys())
+        assertFalse("22 hours late: today's dose is next", k("09:00") in keys())
+        assertFalse("taken", k("21:00") in keys())
+    }
+
+    /** A medicine or a dose time that wasn't there yesterday has no dose from yesterday. */
+    @Test fun aDoseThatDidNotExistYesterdayIsNotReminded() = runBlocking {
+        MedicineRepo.save(Medicine("moved", "BP", "", 10, overrideQuiet = true, enabled = true, createdAt = 0), listOf("08:00"))
+        MedicineRepo.save(Medicine("off", "Iron", "", 10, overrideQuiet = true, enabled = false, createdAt = 0), listOf("22:00"))
+        val now = ms(day2.atTime(7, 0)); AppClock.now = { now }
+        MedicineRepo.save(Medicine("moved", "BP", "", 10, overrideQuiet = true, enabled = true, createdAt = 0), listOf("22:00"))
+        MedicineRepo.setEnabled(dao.medsOnce().first { it.id == "off" }, true)
+        MedicineRepo.save(Medicine("new", "Vit", "", 10, overrideQuiet = true, enabled = true, createdAt = now), listOf("22:00"))
+        passAt(day2.atTime(7, 5))
+        assertEquals("no dose from yesterday", emptyList<String>(), keys().filter { it.startsWith("med:") && day1.toString() in it })
+    }
+
     /** F-REM-11: a habit first shown late and snoozed past its 3-hour limit still comes back. */
     @Test fun aHabitSnoozedPastItsLimitComesBack() = runBlocking {
         dao.putHabit(Habit("h1", "Stretch", "✨", "#fff", HabitType.Tick, 1, "", ALL_DAYS, "10:00", true, 1))
@@ -119,6 +158,42 @@ class RemFindingsTest {
         val morning = day1.atTime(8, 5); AppClock.now = { ms(morning) }
         dao.putSnooze(Snooze(k, ms(day1.atTime(8, 15))))
         assertEquals("the snooze", ms(day1.atTime(8, 15)), nextMedicineAt(planDay(ctx, morning), emptySet(), morning))
+    }
+
+    /** The exact alarm is at the dose's clock time on the days the clocks change too (it was an hour off, Dec 2026). */
+    @Test fun theExactAlarmFollowsAClockChange() = runBlocking {
+        val zone = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/New_York"))
+            MedicineRepo.save(Medicine("m1", "BP", "", 10, overrideQuiet = true, enabled = true, createdAt = 0), listOf("08:00"))
+            for (d in listOf(LocalDate.of(2027, 3, 14), LocalDate.of(2027, 11, 7))) {
+                val eve = d.minusDays(1).atTime(20, 0); AppClock.now = { ms(eve) }
+                assertEquals("the evening before $d", ms(d.atTime(8, 0)), nextMedicineAt(planDay(ctx, eve), emptySet(), eve))
+                val night = d.atTime(0, 30); AppClock.now = { ms(night) }
+                assertEquals("that night, $d", ms(d.atTime(8, 0)), nextMedicineAt(planDay(ctx, night), emptySet(), night))
+            }
+        } finally { java.util.TimeZone.setDefault(zone) }
+    }
+
+    /**
+     * Android can stop the app after a reminder is recorded as shown but before it is posted: the next pass posts it,
+     * and doesn't ring again when it did get through (Dec 2026 pre-release check).
+     */
+    @Test fun aReminderCutOffBeforePostingComesAtTheNextPass() = runBlocking {
+        MedicineRepo.save(Medicine("m1", "BP", "", 10, overrideQuiet = true, enabled = true, createdAt = 0), listOf("10:00"))
+        val k = MedicineRepo.medNotifKey("m1", day1.toString(), "10:00")
+        fun showing() = nm.activeNotifications.firstOrNull { it.id == nid(k) }
+        // as the stopped pass left it
+        val then = ms(day1.atTime(10, 0)); dao.putNotified(Notified(k, then)); dao.putNotified(Notified("posting:$k", then))
+        passAt(day1.atTime(10, 15))
+        assertTrue("posted", eventually { showing() != null })
+        assertTrue("recorded", k in keys()); assertFalse("nothing left over", "posting:$k" in keys())
+        // stopped just after posting: it's showing, so it isn't posted again
+        val at = showing()!!.postTime; Thread.sleep(50)
+        dao.putNotified(Notified("posting:$k", then))
+        passAt(day1.atTime(10, 30)); Thread.sleep(300)
+        assertEquals("not again", at, showing()!!.postTime)
+        assertTrue(k in keys()); assertFalse("posting:$k" in keys())
     }
 
     /** F-REM-14 / F-WID-16: notification times follow the phone's 24-hour setting. */

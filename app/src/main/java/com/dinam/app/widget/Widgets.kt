@@ -104,6 +104,10 @@ suspend fun refreshAll(ctx: Context) {
  * OnePlus, which freezes and kills apps in the background) can hold that job back for minutes, so a widget tap
  * seemed to do nothing or the widget kept old numbers. Every button here is a broadcast or an activity, which work
  * without a session.
+ *
+ * On the main thread, as Glance's own sessions are: runComposition reports Compose changes on the thread it's called
+ * from. From a background thread that crossed with the open screen doing the same, each held the lock the other
+ * needed, and the app froze for good (Dec 2026). The data is still loaded in the background ([start]).
  */
 @OptIn(androidx.glance.ExperimentalGlanceApi::class)   // runComposition (Glance 1.2.0, pinned)
 private suspend fun drawNow(ctx: Context, widget: GlanceAppWidget, receiver: Class<*>) {
@@ -115,7 +119,9 @@ private suspend fun drawNow(ctx: Context, widget: GlanceAppWidget, receiver: Cla
             // every size the launcher reported, in one RemoteViews the way Glance's own session builds it. Not a map of
             // compose() results: each of those is already sized, and Android refuses nested sized views ("Expected
             // RemoteViews to have ideal size", seen on Android 14 and 17 when the launcher reports 2 sizes)
-            val views = widget.runComposition(ctx, id, options, widgetSizes(options)).first()
+            val views = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                widget.runComposition(ctx, id, options, widgetSizes(options)).first()
+            }
             mgr.updateAppWidget(appWidgetId, views)
         } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; com.dinam.app.logError("widget draw", e) }
     }
@@ -171,7 +177,11 @@ private class Live<T>(val first: Loaded<T>, val firstTick: Long, val load: suspe
 
 private suspend fun <T> start(ctx: Context, id: GlanceId, data: suspend (WidgetSetup) -> T): Live<T> {
     val tick = widgetTick.value
-    val load = suspend { val setup = setupOf(ctx, id); Loaded(SettingsRepo.current().widgetAlpha, setup, data(setup)) }
+    val load = suspend {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {   // sessions run on the main thread
+            val setup = setupOf(ctx, id); Loaded(SettingsRepo.current().widgetAlpha, setup, data(setup))
+        }
+    }
     return Live(load(), tick, load)
 }
 

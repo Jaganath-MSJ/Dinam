@@ -42,6 +42,12 @@ fun nowLocal(): LocalDateTime = localOf(nowMs())
 fun today(): String = nowLocal().toLocalDate().toString()
 /** The first routine of [date] ("yyyy-MM-dd"), in ms. */
 fun startOfDayMs(date: String): Long = LocalDate.parse(date).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+/**
+ * When the clock shows [minute] (minutes since midnight) on [day], in ms. Not midnight plus the minutes: on the days the
+ * clocks change that is an hour off.
+ */
+fun atMs(day: LocalDate, minute: Int): Long =
+    day.atTime(minute / 60, minute % 60).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 /** Minutes since midnight for "HH:mm", or null if blank/malformed (user-entered times are free text). */
 fun tmin(t: String?): Int? {
     val p = t?.trim()?.split(":") ?: return null

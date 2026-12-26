@@ -46,7 +46,7 @@
 
 Dinam has no account, no ads and no analytics, and it doesn't ask for the internet permission. Your data stays on your phone unless you export it or use Android's phone backup. See [PRIVACY.md](PRIVACY.md).
 
-Dinam is not a medical device and does not diagnose, treat, cure, or prevent any medical condition.
+Dinam is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. Ask a doctor or other healthcare professional for medical advice, diagnosis or treatment.
 
 ## Built with
 

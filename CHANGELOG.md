@@ -6,6 +6,15 @@ The main changes in each version of Dinam, newest first. Dates are when the vers
 
 ### Changed
 - Settings › About shows the Dinam logo.
+- The medicine note also says to ask a healthcare professional for medical advice.
+
+### Fixed
+- The app could freeze when a Today or Routines widget was redrawn while a screen was opening.
+- A late-evening medicine dose still comes when the phone was off or saving battery until after midnight.
+- Typing quickly no longer loses letters.
+- Quick taps on the Water widget's + button are counted at once.
+- Exact medicine alarms ring at the right time on days the clocks change.
+- A reminder still comes when Android stops the app just before showing it.
 
 ## 1.0.1 (version code 9), 24 December 2026
 

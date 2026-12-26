@@ -93,5 +93,21 @@ class TodayWidgetRedrawTest {
         assertTrue("no Glance session job was needed: $glanceJobs", glanceJobs.isEmpty())
     }
 
+    /**
+     * Drawing a widget from a background thread told Compose about changes there, while the screens did the same on the
+     * main thread; each could hold the lock the other needed, and the app froze for good (Dec 2026).
+     */
+    @Test fun drawingReportsComposeChangesOnlyOnTheMainThread() = runBlocking {
+        val threads = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+        val observer = androidx.compose.runtime.snapshots.Snapshot.registerApplyObserver { _, _ ->
+            threads += if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) "main" else Thread.currentThread().name }
+        try {
+            dao.putTask(Task("t1", "Pay rent", TaskKind.Note, routineDay(), null, null, Repeat.None, false, false, null, nowMs(), 0))
+            repeat(5) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { refreshAll(ctx) } }
+            waitText("Pay rent")
+        } finally { observer.dispose() }
+        assertEquals(setOf("main"), threads.toSet())
+    }
+
     private val dao get() = Repo.dao
 }

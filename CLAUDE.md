@@ -43,7 +43,7 @@ Single `:app` module; `:baselineprofile` only generates the start-up profile.
 - `ui/`: one `Vm` for all screens; navigation is a plain back-stack list the app owns (`ui/nav`). The `Df*` components and tokens are in `ui/design`.
 - `widget/`: Today and Routines use Glance; Water uses plain RemoteViews so its + button redraws at once.
 
-**Write path:** UI actions run through `vm.act { }`, on an app-wide scope so a save survives the screen closing. Repositories write, then call `Repo.touch()`, which refreshes widgets and re-plans reminders in one debounced background job through the `SideEffects` interface. Receivers, workers and widget actions must call `Repo.settle()` before they return, or Android can stop the process with the refresh pending.
+**Write path:** UI actions run through `vm.act { }`, on an app-wide scope so a save survives the screen closing. Repositories write, then call `Repo.touch()`, which refreshes widgets and re-plans reminders in one debounced background job through the `SideEffects` interface. Receivers, workers and widget actions must call `Repo.settle()` before they return, or Android can stop the process with the refresh pending. The one exception is the Water widget's + button, which queues `runAfterTap` instead so that quick taps don't wait for each other.
 
 **Reminders:** a 15-minute WorkManager pass is the safety net, plus a one-off pass at the next reminder and an optional exact alarm for medicine. Each reminder has a stable key (`kind:id:date:time`) recorded in `notified`, so it posts once.
 

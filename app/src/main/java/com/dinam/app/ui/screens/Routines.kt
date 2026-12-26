@@ -91,10 +91,7 @@ fun PlainField(value: String, onChange: (String) -> Unit, hint: String, modifier
                wrap: Boolean = false) {
     val c = Df.colors
     val state = androidx.compose.foundation.text.input.rememberTextFieldState(value)
-    val change by rememberUpdatedState(onChange)
-    LaunchedEffect(value) { if (state.text.toString() != value) state.edit { replace(0, length, value) } }
-    LaunchedEffect(state) { snapshotFlow { state.text.toString() }.collect { change(it) } }
-    com.dinam.app.ui.design.ShowWhatWasKept(state, value) { v -> state.edit { replace(0, length, v) } }
+    KeepInStep(state, value, onChange)
     androidx.compose.foundation.text.BasicTextField(state, modifier.fillMaxWidth().padding(vertical = 12.dp).semantics { contentDescription = hint },
         // [wrap]: up to 3 lines, so a long step name stays readable on a narrow phone or with large text (TC-RUN-047)
         lineLimits = if (wrap) androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(1, 3)
