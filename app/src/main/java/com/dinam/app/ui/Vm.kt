@@ -121,6 +121,8 @@ class Vm(app: Application, private val handle: androidx.lifecycle.SavedStateHand
      * app in the background through the SavedStateHandle (A5).
      */
     val nav = Nav(backStackOf(handle.get<ArrayList<String>>(NAV_KEY)))
+    /** The Quick tour for new users: off, or at one of its stops. */
+    val tour = com.dinam.app.ui.guide.TourState()
     /** Messages at the bottom of the screen, optionally with Undo. */
     val toasts = DfToastState()
     /** The 1.1.0 bottom sheet open now, if any. */

@@ -41,6 +41,7 @@ Single `:app` module; `:baselineprofile` only generates the start-up profile.
 - `data/`: `Repo` is the storage core. `HabitRepo`, `TaskRepo`, `RoutineRepo`, `MedicineRepo`, `WaterRepo`, `DayRepo` and `SettingsRepo` hold the operations.
 - `notify/`: `Planner` works out a day's reminders and `Scheduler` decides when passes run.
 - `ui/`: one `Vm` for all screens; navigation is a plain back-stack list the app owns (`ui/nav`). The `Df*` components and tokens are in `ui/design`.
+- `ui/guide/`: the new-user guide after the Welcome: Quick tour, Get started card, tips. `rules/Guide.kt` decides what shows.
 - `widget/`: Today and Routines use Glance; Water uses plain RemoteViews so its + button redraws at once.
 
 **Write path:** UI actions run through `vm.act { }`, on an app-wide scope so a save survives the screen closing. Repositories write, then call `Repo.touch()`, which refreshes widgets and re-plans reminders in one debounced background job through the `SideEffects` interface. Receivers, workers and widget actions must call `Repo.settle()` before they return, or Android can stop the process with the refresh pending. The one exception is the Water widget's + button, which queues `runAfterTap` instead so that quick taps don't wait for each other.
@@ -71,6 +72,7 @@ Single `:app` module; `:baselineprofile` only generates the start-up profile.
 - Built-in rows are looked up by fixed ids and keys: habit `water`, routine `mkey` values `wake` and `sleep`.
 - Device tests use an in-memory database and a separate settings file (`DinamTestRunner`), and queued WorkManager passes do nothing in them.
 - Widget buttons can work in debug and fail in release: R8 needs the keep rules in `app/proguard-rules.pro`. Check them on a release build.
+- The guide is only for people with `guide_from` set (set by the first finished Welcome, for 14 days). Erase everything turns it off for good, and an import never changes it. The tour scrolls to list item numbers (`TourScroll` in `TodayScreen.kt`): change them when Today's items move.
 - Don't add the `INTERNET` permission: "offline" is a store and privacy promise.
 - A new setting that affects reminders or widgets must be added to `Prefs.planned()` in `DinamApp.kt`, or changing it won't re-plan them.
 - `docs/` is git-ignored: it holds local plans, the Play listing and the form answers.

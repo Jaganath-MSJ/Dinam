@@ -1,0 +1,54 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- The guide for people new to Dinam (docs/ONBOARDING_GUIDE.md). The words assume they have never seen the app. -->
+    <!-- Quick tour -->
+    <string name="tour_count" tools:ignore="PluralsCandidate">%1$d of %2$d</string>
+    <string name="tour_next">Next</string>
+    <string name="tour_skip">Skip</string>
+    <string name="tour_done">Done</string>
+    <string name="tour_arc_title">This is your day</string>
+    <string name="tour_arc_text">The line runs from waking up to going to sleep. The sun is now, and each dot is a routine.</string>
+    <string name="tour_next_title">Routines are short checklists</string>
+    <string name="tour_next_text">One for each part of your day, like waking up. Tap Start at its time and tick things off.</string>
+    <string name="tour_water_title">Water and habits</string>
+    <string name="tour_water_text">Tap + for each glass you drink. Your habits are just below; tick them to build a streak.</string>
+    <string name="tour_tabs_title">Three more places</string>
+    <string name="tour_tabs_text">Plan: your tasks. Routines: all your checklists. Progress: how your days went.</string>
+    <!-- Get started card -->
+    <string name="gs_title">Get started</string>
+    <string name="gs_count" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
+    <string name="gs_tick">Tick a habit, or add a glass of water</string>
+    <string name="gs_tick_sub">Both are below</string>
+    <string name="gs_routine">Run your first routine</string>
+    <!-- a routine and its time: 🏡 Back home, 6:30 PM -->
+    <string name="gs_routine_at">%1$s, %2$s</string>
+    <string name="gs_reminders">Turn on reminders</string>
+    <string name="gs_turn_on">Turn on</string>
+    <string name="gs_task">Add something you need to do</string>
+    <string name="gs_add_task">Add task</string>
+    <string name="gs_widget">Put Dinam on your home screen</string>
+    <string name="gs_add_widget">Add widget</string>
+    <string name="gs_show_less">Show less</string>
+    <string name="gs_tour_again">Tour again</string>
+    <string name="gs_hide">Hide</string>
+    <string name="gs_hidden">Get started hidden</string>
+    <string name="gs_all_done">You\'re all set</string>
+    <!-- TalkBack, after a finished step -->
+    <string name="gs_state_done">Done</string>
+    <!-- Add a widget -->
+    <string name="aw_title">Add a widget</string>
+    <string name="aw_water">Add a glass without opening Dinam</string>
+    <string name="aw_today">Up next, tasks, habits and water</string>
+    <string name="aw_routines">Start a routine with one tap</string>
+    <string name="aw_add">Add</string>
+    <string name="aw_hint">Android will ask where to put it.</string>
+    <string name="aw_by_hand">Touch and hold your home screen, then choose Widgets.</string>
+    <!-- Tips -->
+    <string name="tip_got_it">Got it</string>
+    <!-- "Finish later" is run_finish_later, Continue is up_continue -->
+    <string name="tip_runner">Tick each thing as you do it. \"Finish later\" keeps your ticks, and Today then shows Continue.</string>
+    <string name="tip_habit">Tap a habit\'s name to see its streak and the last 14 days.</string>
+    <string name="tip_plan">Your tasks are here. Tap a day to see only that day; a dot means there are open tasks.</string>
+    <string name="tip_routines">All your checklists are here. Tap a routine\'s name to change its time, days and checklist.</string>
+    <string name="tip_progress">The score is how much of the day\'s plan you finished. Week and Month show how it changes.</string>
+    <string name="tip_yesterday">Forgot to tick something yesterday? Go back one day and tap Edit. You can do that until today ends.</string>
+</resources>

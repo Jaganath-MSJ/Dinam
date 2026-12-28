@@ -430,7 +430,7 @@ fun BackupSettings(vm: Vm) {
         // the welcome opens once the erase is done and the app sees the empty settings: opened at once, it took the old
         // name into "Your name" and saved it again (TC-WEL-028)
         vm.act {
-            Repo.resetAll(); BackupRepo.discard(ctx); SettingsRepo.store.welcome(false, emptyList())
+            Repo.resetAll(); BackupRepo.discard(ctx); SettingsRepo.store.guideOff(); SettingsRepo.store.welcome(false, emptyList())
             kotlinx.coroutines.withTimeoutOrNull(3_000) {
                 androidx.compose.runtime.snapshotFlow { vm.prefs.value }.first { !it.welcomeDone && it.name.isEmpty() } }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {

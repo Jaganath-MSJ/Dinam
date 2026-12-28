@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -24,6 +26,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -36,18 +39,27 @@ import com.dinam.app.*
 import com.dinam.app.R
 import com.dinam.app.data.*
 import com.dinam.app.rules.*
+import com.dinam.app.rules.Tip
+import com.dinam.app.ui.guide.TipCard
 import com.dinam.app.ui.*
 import com.dinam.app.ui.design.*
 import com.dinam.app.ui.nav.Route
+import com.dinam.app.ui.guide.GetStartedCard
+import com.dinam.app.ui.guide.tourTarget
 import com.dinam.app.ui.nav.UiSheet
+import com.dinam.app.ui.nav.reduceMotion
 import java.time.LocalDate
+import kotlinx.coroutines.flow.collectLatest
 
 /** Today (RELEASE_1.1.0 §3), top to bottom as in prototype 6. */
 @Composable
 fun TodayScreen(vm: Vm) {
     val date = vm.appDate(); val p = vm.prefs.value
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = Space.xl)) {
+    val list = rememberLazyListState()
+    TourScroll(vm, list)
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = Space.xl)) {
         item { Header(vm, date) }
+        item { GetStartedCard(vm) }   // new users only
         item { KindLine(vm, date) }
         item { WrapCard(vm, date) }
         item { UpNext(vm, date) }
@@ -56,6 +68,21 @@ fun TodayScreen(vm: Vm) {
         item { MedicineDue(vm) }
         item { Habits(vm, date) }
         item { TasksToday(vm) }
+    }
+}
+
+/** The Quick tour brings the part it explains into view. The numbers are the parts' places in the list above. */
+@Composable
+private fun TourScroll(vm: Vm, list: LazyListState) {
+    val ctx = LocalContext.current
+    LaunchedEffect(vm.tour.stop) {
+        val i = when (vm.tour.stop) { TourStop.Arc -> 0; TourStop.UpNext -> 4; TourStop.Water -> 5; TourStop.Tabs, null -> return@LaunchedEffect }
+        // and again when the page's size changes: the app handles turning the phone itself, so nothing else starts this
+        snapshotFlow { list.layoutInfo.viewportSize }.collectLatest {
+            val v = list.layoutInfo; val row = v.visibleItemsInfo.find { it.index == i }
+            if (row != null && row.offset >= v.viewportStartOffset && row.offset + row.size <= v.viewportEndOffset) return@collectLatest
+            if (reduceMotion(ctx)) list.scrollToItem(i) else list.animateScrollToItem(i)
+        }
     }
 }
 
@@ -72,7 +99,7 @@ private fun Header(vm: Vm, date: LocalDate) {
         }
         Text(if (p.name.isBlank()) greet else stringResource(R.string.today_greeting_name, greet, p.name), style = Df.type.headline,
             color = Df.colors.ink, modifier = Modifier.semantics { heading() })
-        DayArc(vm, date)
+        Column(Modifier.tourTarget(vm.tour, TourStop.Arc)) { DayArc(vm, date) }
     }
 }
 
@@ -227,7 +254,7 @@ private fun UpNext(vm: Vm, date: LocalDate) {
         its.size) + (if (total != null) stringResource(R.string.up_left_min, minutesLeft(steps)) else "")
         else pluralStringResource(R.plurals.up_things, its.size, its.size) + (if (total != null) stringResource(R.string.up_about_min, total) else "")
     val ready = nx.readyBy?.let { stringResource(R.string.up_ready_by, fmtMinute(it)) } ?: ""
-    DfCard(Modifier.padding(top = Space.m)) {
+    DfCard(Modifier.padding(top = Space.m).tourTarget(vm.tour, TourStop.UpNext)) {
         Text(if (running) stringResource(R.string.up_running) else stringResource(R.string.up_next_at, fmtMinute(nx.usualTime)),
             style = Df.type.label, color = Df.colors.accText)
         Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -243,7 +270,7 @@ private fun UpNext(vm: Vm, date: LocalDate) {
 private fun WaterCard(vm: Vm) {
     val w = vm.water() ?: return
     val ml = vm.habitValue(WATER_ID, vm.appDate()); val glass = vm.prefs.value.glassMl
-    DfCard(Modifier.padding(top = Space.m)) {
+    DfCard(Modifier.padding(top = Space.m).tourTarget(vm.tour, TourStop.Water)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Emoji("💧"); Spacer(Modifier.width(Space.s))
             Text(stringResource(R.string.water), style = Df.type.bodyStrong, color = Df.colors.ink, modifier = Modifier.weight(1f))
@@ -310,6 +337,7 @@ private fun Habits(vm: Vm, date: LocalDate) {
     val hs = vm.habitsOn(date)
     val paused = vm.habits.value.filter { it.id != WATER_ID && it !in hs && onDays(it.days, dowOf(date)) }
     SecHead(stringResource(R.string.habits), stringResource(R.string.add_habit), { vm.uiSheet = UiSheet.Habit(null) })
+    if (hs.isNotEmpty() && vm.logs.value.any { it.habitId != WATER_ID && it.value > 0 }) TipCard(vm, Tip.Habit)
     if (hs.isEmpty()) DfCard { Text(stringResource(if (paused.isEmpty()) R.string.habits_none else R.string.habits_none_paused),
         style = Df.type.body, color = Df.colors.mut) }
     else ListCard { hs.forEachIndexed { i, h -> HabitRow(vm, h, date, divider = i < hs.lastIndex) } }

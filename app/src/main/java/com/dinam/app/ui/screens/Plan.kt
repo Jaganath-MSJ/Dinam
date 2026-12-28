@@ -33,6 +33,8 @@ import com.dinam.app.*
 import com.dinam.app.R
 import com.dinam.app.data.*
 import com.dinam.app.rules.dowOf
+import com.dinam.app.rules.Tip
+import com.dinam.app.ui.guide.TipCard
 import com.dinam.app.ui.*
 import com.dinam.app.ui.design.*
 import com.dinam.app.ui.icons.ChevronLeft
@@ -96,6 +98,7 @@ fun PlanScreen(vm: Vm) {
             item {
                 WeekStrip(vm, week, today, wk, { wk = it }, day, all) { d -> day = if (day == d) null else d }
             }
+            item { if (!search && !selecting) TipCard(vm, Tip.Plan) }   // always an item, so the ones below keep their place
             if (dayD != null) dayItems(vm, dayD, today, all, rows) { day = null }
             else listItems(vm, today, all, show, { show = it }, doneOpen, { doneOpen = it }, rows)
         }

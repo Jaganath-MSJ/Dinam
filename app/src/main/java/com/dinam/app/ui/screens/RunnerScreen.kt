@@ -25,6 +25,8 @@ import com.dinam.app.*
 import com.dinam.app.R
 import com.dinam.app.data.*
 import com.dinam.app.rules.*
+import com.dinam.app.rules.Tip
+import com.dinam.app.ui.guide.TipCard
 import com.dinam.app.ui.*
 import com.dinam.app.ui.design.*
 import com.dinam.app.ui.nav.Route
@@ -82,6 +84,7 @@ fun RunnerScreen(vm: Vm) {
                     DfBar(if (its.isEmpty()) 1f else ck.size.toFloat() / its.size, col, Modifier.padding(top = Space.m))
                 }
             }
+            if (its.isNotEmpty()) item { TipCard(vm, Tip.Runner, modifier = Modifier.padding(horizontal = Space.gutter)) }
             forgot.firstOrNull { (t, n) -> n >= 2 && its.any { it.text == t && it.id !in ck } }?.let { (t, n) ->
                 item {
                     DfCard(Modifier.padding(horizontal = Space.gutter, vertical = Space.xs)) {

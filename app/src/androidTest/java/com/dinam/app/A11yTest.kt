@@ -9,7 +9,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.dinam.app.data.*
+import com.dinam.app.rules.GuideStep
+import com.dinam.app.rules.SEEN_TOUR
 import com.dinam.app.ui.Vm
+import com.dinam.app.ui.guide.startTour
+import com.dinam.app.ui.guide.tourNext
+import com.dinam.app.ui.upNext
 import com.dinam.app.ui.nav.Route
 import com.dinam.app.ui.nav.SettingsSection
 import com.dinam.app.ui.nav.UiSheet
@@ -92,6 +97,26 @@ class A11yTest {
         compose.onNodeWithText("Month", useUnmergedTree = true).performClick(); check("Progress › Month")
         compose.onNodeWithText("Day", useUnmergedTree = true).performClick(); idle()
         ui { nav.selectTab(Route.Tab.Today) }
+
+        // the Quick tour, over Today. The sample routines have no times: one gets a time, so Up next is there to explain
+        runBlocking { Repo.dao.putRoutine(Repo.dao.routine("m-home")!!.copy(usualTime = 1110)); Repo.touch() }
+        compose.waitUntil(UI_WAIT_MS) { vm.upNext() != null }
+        ui { startTour() }
+        while (vm.tour.stop != null) { check("Tour ${vm.tour.stop}"); ui { tourNext() } }
+        // the Get started card, for a new user; then not one again for the checks that follow
+        // reminders off: with them on and a Dinam widget on this phone's home screen, the sample data has every step done
+        val reminders = vm.prefs.value.notifications
+        runBlocking { SettingsRepo.store.notifications(false); SettingsRepo.store.guideSeen(SEEN_TOUR); SettingsRepo.store.guideStart(today()) }
+        compose.waitUntil(UI_WAIT_MS) { compose.onAllNodesWithText("Get started").fetchSemanticsNodes().isNotEmpty() }
+        check("Get started"); compose.onAllNodesWithText("See all").onFirst().performClick(); check("Get started, all steps")
+        sheet(UiSheet.AddWidget, "Add a widget sheet")
+        // two screens with their tips
+        val tip = { compose.waitUntil(UI_WAIT_MS) { compose.onAllNodesWithText("Got it").fetchSemanticsNodes().isNotEmpty() } }
+        ui { nav.selectTab(Route.Tab.Plan) }; tip(); check("Plan with its tip"); ui { nav.selectTab(Route.Tab.Today) }
+        ui { startRoutine("m-wake") }; tip(); check("Runner with its tip"); ui { runner = false }
+        runBlocking { SettingsRepo.store.guideSeen(*GuideStep.entries.map { it.id }.toTypedArray()) }
+        compose.waitUntil(UI_WAIT_MS) { compose.onAllNodesWithText("You're all set").fetchSemanticsNodes().isNotEmpty() }; check("Get started, all done")
+        runBlocking { SettingsRepo.store.notifications(reminders); SettingsRepo.store.guideOff() }; compose.waitUntil(UI_WAIT_MS) { vm.prefs.value.guideFrom == null }
 
         page(Route.Settings, "Settings")
         SettingsSection.entries.forEach { page(Route.SettingsPage(it), "Settings › ${it.name}") }

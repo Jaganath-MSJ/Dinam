@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
+import com.dinam.app.rules.GUIDE_OFF
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
 
 /**
  * A damaged settings file is replaced instead of stopping the app with "Dinam can't open your data" (F-DAT-06): the
@@ -93,6 +95,10 @@ data class Prefs(
     val lastExport: Long = 0L,
     /** First day plan history is kept from (a new install's day); null = always (DB v7, see History.kt). */
     val historyFrom: String? = null,
+    /** A new user's first day; null = not a new user, so no tour, Get started card or tips (rules/Guide.kt). */
+    val guideFrom: LocalDate? = null,
+    /** The guide's finished parts: "tour", "hidden", done steps and closed tips; "off" after Erase everything. */
+    val guideSeen: Set<String> = emptySet(),
 ) {
     /** The wake-up time, minutes since midnight (the default when unreadable). */
     val wakeMin: Int get() = com.dinam.app.tmin(wake) ?: com.dinam.app.rules.DEFAULT_WAKE
@@ -148,6 +154,7 @@ class PrefsStore(private val store: DataStore<Preferences>) {
         val quietSleep = booleanPreferencesKey("quiet_sleep")
         val lastGlass = stringPreferencesKey("last_glass")
         val lastExport = longPreferencesKey("last_export"); val historyFrom = stringPreferencesKey("history_from")
+        val gFrom = stringPreferencesKey("guide_from"); val gSeen = stringPreferencesKey("guide_seen")
         fun widget(id: Int) = stringPreferencesKey("widget_$id")
     }
     val flow: Flow<Prefs> = store.data.map { p ->
@@ -163,7 +170,8 @@ class PrefsStore(private val store: DataStore<Preferences>) {
             beforeBedOn = p.typed(K.bOn) ?: true, beforeBedMin = p.typed(K.bMin) ?: 30,
             liveLock = p.typed(K.lLock) ?: true, liveLate = p.typed(K.lLate) ?: true, exactMedAlarms = p.typed(K.exact) ?: false,
             wrappedOn = p.typed(K.wrapped), quietSleep = p.typed(K.quietSleep) ?: true, lastGlass = p.typed(K.lastGlass),
-            lastExport = p.typed(K.lastExport) ?: 0L, historyFrom = p.typed(K.historyFrom))
+            lastExport = p.typed(K.lastExport) ?: 0L, historyFrom = p.typed(K.historyFrom),
+            guideFrom = p.typed(K.gFrom)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }, guideSeen = p.guideSeen())
     }
     suspend fun set(b: (MutablePreferences) -> Unit) { store.edit { b(it) } }
     suspend fun clear() = set { it.clear() }
@@ -177,6 +185,13 @@ class PrefsStore(private val store: DataStore<Preferences>) {
     suspend fun quietSleep(v: Boolean) = set { it[K.quietSleep] = v }
     suspend fun lastExport(ms: Long) = set { it[K.lastExport] = ms }
     suspend fun historyFrom(day: String) = set { it[K.historyFrom] = day }
+    private fun Preferences.guideSeen(): Set<String> = typed(K.gSeen)?.split(',')?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+    /** A new user finished the welcome on [day]: the guide starts, unless it's off on this phone. */
+    suspend fun guideStart(day: String) = set { if (GUIDE_OFF !in it.guideSeen()) it[K.gFrom] = day }
+    suspend fun guideSeen(vararg ids: String) = set { it[K.gSeen] = (it.guideSeen() + ids).joinToString(",") }
+    suspend fun guideUnsee(id: String) = set { it[K.gSeen] = (it.guideSeen() - id).joinToString(",") }
+    /** Erase everything: the welcome comes back, but the person knows Dinam. */
+    suspend fun guideOff() = set { it.remove(K.gFrom); it[K.gSeen] = GUIDE_OFF }
 
     /** Every setting as JSON with its type, for a backup file. */
     suspend fun toJson(): org.json.JSONObject {
@@ -201,9 +216,10 @@ class PrefsStore(private val store: DataStore<Preferences>) {
     }
     /**
      * This phone's own state, which an import keeps (F-DAT-17): asleep or not and since when, the day it wrapped up,
-     * its last glass (water reminders count from it) and its last export.
+     * its last glass (water reminders count from it), its last export and its new-user guide (a backup file never
+     * starts one).
      */
-    private val phoneOnlyKeys: Set<String> = setOf(K.sleeping, K.ss, K.wrapped, K.lastGlass, K.lastExport).map { it.name }.toSet()
+    private val phoneOnlyKeys: Set<String> = setOf(K.sleeping, K.ss, K.wrapped, K.lastGlass, K.lastExport, K.gFrom, K.gSeen).map { it.name }.toSet()
     /** ...and this phone's widget setups, which belong to its own widgets: the old phone's ids mean nothing here (F-WID-14). */
     val phoneOnly: (String) -> Boolean = { it in phoneOnlyKeys || it.startsWith("widget_") }
     /**

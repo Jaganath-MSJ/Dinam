@@ -34,6 +34,8 @@ import com.dinam.app.*
 import com.dinam.app.R
 import com.dinam.app.data.*
 import com.dinam.app.rules.*
+import com.dinam.app.rules.Tip
+import com.dinam.app.ui.guide.TipCard
 import com.dinam.app.ui.*
 import com.dinam.app.ui.design.*
 import com.dinam.app.ui.icons.DragHandle
@@ -54,6 +56,8 @@ fun RoutinesScreen(vm: Vm) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = 96.dp)) {
             item { Text(stringResource(R.string.tab_routines), style = Df.type.headline, color = Df.colors.ink,
                 modifier = Modifier.padding(top = Space.m, bottom = Space.s).semantics { heading() }) }
+            // always an item: if it came and went, the search below would lose its place in the list and the keyboard
+            item { if (q.isBlank()) TipCard(vm, Tip.Routines) }
             item { SearchField(q, { q = it }, stringResource(R.string.routines_search)) }
             // searching: sections with no match are left out, and one line says when nothing matches. "No routines
             // match" showed above a match under Any time, and "No places yet" with places hidden by the search (F-PLN-17)

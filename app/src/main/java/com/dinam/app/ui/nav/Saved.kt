@@ -55,6 +55,7 @@ fun UiSheet.saved(): String = when (this) {
     UiSheet.FixYesterday -> enc("fix-yesterday")
     is UiSheet.KindEdit -> enc("kind-edit", id)
     UiSheet.KindPresets -> enc("kind-presets")
+    UiSheet.AddWidget -> enc("add-widget")
 }
 
 fun sheetOf(s: String): UiSheet? {
@@ -67,6 +68,7 @@ fun sheetOf(s: String): UiSheet? {
         "fix-yesterday" -> UiSheet.FixYesterday
         "kind-edit" -> UiSheet.KindEdit(arg(1).orNull())
         "kind-presets" -> UiSheet.KindPresets
+        "add-widget" -> UiSheet.AddWidget
         else -> null
     }
 }
