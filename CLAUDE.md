@@ -59,7 +59,7 @@ Single `:app` module; `:baselineprofile` only generates the start-up profile.
 ## Versioning and release
 
 - `versionName` and `versionCode` are only in `app/build.gradle.kts`; the About screen reads `BuildConfig`. Change them only when asked, and always raise `versionCode`.
-- Play has 1.0.0 (code 8) in testing; 1.0.1 (code 9) was prepared next. The 1.1.x numbers and the `release/1.1.0` branch name come from development builds, not Play versions.
+- Play has 1.0.1 (code 9) in testing; 1.0.2 (code 10) was prepared next. The 1.1.x numbers and the `release/1.1.0` branch name come from development builds, not Play versions.
 - `assembleRelease` normally ends with `publishReleaseApk`: it moves root APKs to `apk/` and copies the new one to the root as `Dinam-v<version>.apk`.
 - Without `keystore.properties` (git-ignored), release APKs use the debug key and `bundleRelease` stops. A Play install and a debug-signed build can't update each other.
 - The privacy policy is the `gh-pages` branch (`privacy/index.html`). If data use or permissions change, update it, the in-app text (`ab_privacy_text`) and the Play forms together.

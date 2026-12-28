@@ -2,9 +2,13 @@
 
 The main changes in each version of Dinam, newest first. Dates are when the version was prepared for Google Play.
 
-## Unreleased
+## 1.0.2 (version code 10), 28 December 2026
+
+### Added
+- A guide for people new to Dinam: a quick tour of Today after the welcome, a Get started card and short tips. It ends after 14 days, and people who already use Dinam don't see it.
 
 ### Changed
+- Routines more than an hour past when you first finish the welcome aren't counted that day.
 - Settings › About shows the Dinam logo.
 - The medicine note also says to ask a healthcare professional for medical advice.
 
