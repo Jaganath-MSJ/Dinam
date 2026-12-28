@@ -96,7 +96,8 @@ fun GetStartedCard(vm: Vm) {
 
 @Composable
 private fun viewOf(s: GuideStep, vm: Vm, startable: Routine?, running: Boolean): StepView = when (s) {
-    GuideStep.Tick -> StepView(s, "💧", stringResource(R.string.gs_tick), stringResource(R.string.gs_tick_sub), null) {}
+    GuideStep.Tick -> StepView(s, "💧", stringResource(R.string.gs_tick),
+        stringResource(if (vm.habitsOn(vm.appDate()).isEmpty()) R.string.gs_tick_sub_none else R.string.gs_tick_sub), null) {}
     GuideStep.Routine -> {
         val r = startable ?: vm.upNext() ?: vm.routines.value.minByOrNull { it.usualTime ?: Int.MAX_VALUE }
         val sub = r?.let { if (startable != null || it.usualTime == null) "${it.icon} ${it.name}"

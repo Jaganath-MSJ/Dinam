@@ -23,6 +23,8 @@ import androidx.test.rule.GrantPermissionRule
 import com.dinam.app.data.*
 import com.dinam.app.rules.*
 import com.dinam.app.ui.Vm
+import com.dinam.app.ui.appDate
+import com.dinam.app.ui.habitsOn
 import com.dinam.app.ui.guide.*
 import com.dinam.app.ui.nav.Route
 import com.dinam.app.ui.nav.SettingsSection
@@ -174,6 +176,21 @@ class GuideFlowTest {
     }
 
     @Test fun theTourFollowsSkipToo() { openWelcome(); click("Skip, I'll set it up myself"); waitText(titles[0]) }
+
+    /** Skipping setup leaves Today without habits: the tour and the card must not say they're there. */
+    @Test fun withoutHabitsTheTextsSayWhereToAddThem() {
+        runBlocking { dao.delHabit("stretch"); Repo.touch() }
+        openWelcome(); click("Skip, I'll set it up myself"); waitText(titles[0]); assertTrue(vm.habitsOn(vm.appDate()).isEmpty())
+        ui { while (tour.stop != TourStop.Water) tourNext() }; waitText(titles[2])
+        waitText("Just below, you can add habits"); none("Your habits are just below")
+        click("Skip"); waitText("Tick a habit, or add a glass of water"); waitText("Water is below. You can add habits there too."); none("Both are below")
+    }
+
+    @Test fun withHabitsTheTextsPointToThem() {
+        waitText("done today"); runBlocking { store.guideStart(today()) }; waitText(titles[0])
+        ui { while (tour.stop != TourStop.Water) tourNext() }; waitText(titles[2]); waitText("Your habits are just below")
+        click("Skip"); waitText("Both are below")
+    }
 
     @Test fun theTourOpensOnlyOnce() {
         runBlocking { store.guideSeen(SEEN_TOUR); store.guideStart(today()) }; waitText("done today")

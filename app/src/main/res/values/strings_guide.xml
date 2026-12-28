@@ -11,6 +11,8 @@
     <string name="tour_next_text">One for each part of your day, like waking up. Tap Start at its time and tick things off.</string>
     <string name="tour_water_title">Water and habits</string>
     <string name="tour_water_text">Tap + for each glass you drink. Your habits are just below; tick them to build a streak.</string>
+    <!-- the same stop when Today has no habits, as after "Skip, I'll set it up myself" -->
+    <string name="tour_water_text_none">Tap + for each glass you drink. Just below, you can add habits and tick them to build a streak.</string>
     <string name="tour_tabs_title">Three more places</string>
     <string name="tour_tabs_text">Plan: your tasks. Routines: all your checklists. Progress: how your days went.</string>
     <!-- Get started card -->
@@ -18,6 +20,7 @@
     <string name="gs_count" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
     <string name="gs_tick">Tick a habit, or add a glass of water</string>
     <string name="gs_tick_sub">Both are below</string>
+    <string name="gs_tick_sub_none">Water is below. You can add habits there too.</string>
     <string name="gs_routine">Run your first routine</string>
     <!-- a routine and its time: 🏡 Back home, 6:30 PM -->
     <string name="gs_routine_at">%1$s, %2$s</string>

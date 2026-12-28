@@ -51,6 +51,7 @@ import com.dinam.app.rules.tourStops
 import com.dinam.app.ui.Vm
 import com.dinam.app.ui.appDate
 import com.dinam.app.ui.design.*
+import com.dinam.app.ui.habitsOn
 import com.dinam.app.ui.nav.Route
 import com.dinam.app.ui.nav.reduceMotion
 import com.dinam.app.ui.upNext
@@ -93,10 +94,11 @@ fun Vm.tourBack() {
 fun Vm.endTour() { tour.stop = null; act { SettingsRepo.store.guideSeen(SEEN_TOUR) } }
 
 private class StopText(@StringRes val title: Int, @StringRes val text: Int)
-private fun textOf(s: TourStop) = when (s) {
+/** [habits]: Today has some. After "Skip, I'll set it up myself" it has none, so the text says they can be added. */
+private fun textOf(s: TourStop, habits: Boolean) = when (s) {
     TourStop.Arc -> StopText(R.string.tour_arc_title, R.string.tour_arc_text)
     TourStop.UpNext -> StopText(R.string.tour_next_title, R.string.tour_next_text)
-    TourStop.Water -> StopText(R.string.tour_water_title, R.string.tour_water_text)
+    TourStop.Water -> StopText(R.string.tour_water_title, if (habits) R.string.tour_water_text else R.string.tour_water_text_none)
     TourStop.Tabs -> StopText(R.string.tour_tabs_title, R.string.tour_tabs_text)
 }
 
@@ -179,7 +181,7 @@ private fun Dimmed(hole: () -> Rect) {
 @Composable
 private fun StopCard(vm: Vm, stop: TourStop, stops: List<TourStop>, r: Rect) {
     val c = Df.colors; val bars = WindowInsets.safeDrawing; val last = stop == stops.last()
-    val t = textOf(stop); val title = stringResource(t.title); val text = stringResource(t.text)
+    val t = textOf(stop, vm.habitsOn(vm.appDate()).isNotEmpty()); val title = stringResource(t.title); val text = stringResource(t.text)
     Column(Modifier.layout { m, k ->
         val gap = Space.m.roundToPx(); val side = Space.l.roundToPx()
         val top = bars.getTop(this) + gap; val bottom = k.maxHeight - bars.getBottom(this) - gap
