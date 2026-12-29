@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 import java.time.LocalDate
 
 /**
- * DB v8 (docs/DB_OPTIMIZATION.md): with 5 years of history, day lookups use the date indexes, the screens hold only a
+ * DB v8 (docs/technical/DB_OPTIMIZATION.md): with 5 years of history, day lookups use the date indexes, the screens hold only a
  * window, older history and finished tasks load when asked for, and a write's refresh stays quick.
  */
 @RunWith(AndroidJUnit4::class)

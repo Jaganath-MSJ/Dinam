@@ -4,7 +4,7 @@ import com.dinam.app.NOON
 import java.time.LocalDate
 
 /*
- * The guide for people new to Dinam (docs/ONBOARDING_GUIDE.md): after the welcome comes the Quick tour, then the Get
+ * The guide for people new to Dinam (docs/plans/new-user-guide/ONBOARDING_GUIDE.md): after the welcome comes the Quick tour, then the Get
  * started card, then the tips. What shows and when is decided here; ui/guide only draws it.
  */
 

@@ -38,7 +38,7 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
-/** The new-user guide through the screens: the Quick tour, the Get started card and the tips (docs/ONBOARDING_GUIDE.md). */
+/** The new-user guide through the screens: the Quick tour, the Get started card and the tips (docs/plans/new-user-guide/ONBOARDING_GUIDE.md). */
 @RunWith(AndroidJUnit4::class)
 class GuideFlowTest {
     private val compose = createAndroidComposeRule<MainActivity>()

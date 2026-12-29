@@ -33,7 +33,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * Edge and boundary cases from the 1.1.0 test-case document (docs/TEST_CASES_1.1.0.md, Dec 2026) that need the database or Android. Each test
+ * Edge and boundary cases from the 1.1.0 test-case document (docs/testing/TEST_CASES_1.1.0.md, Dec 2026) that need the database or Android. Each test
  * name starts with its test-case ID. A test marked @Ignore states the expected behaviour of an open finding
  * (F-…) and is switched on when that finding is fixed.
  */

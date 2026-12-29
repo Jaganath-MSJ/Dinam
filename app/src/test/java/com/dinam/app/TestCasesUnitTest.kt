@@ -27,7 +27,7 @@ import java.time.ZoneId
 import java.util.TimeZone
 
 /**
- * Edge and boundary cases from the 1.1.0 test-case document (docs/TEST_CASES_1.1.0.md, Dec 2026), for the rules that run without a device.
+ * Edge and boundary cases from the 1.1.0 test-case document (docs/testing/TEST_CASES_1.1.0.md, Dec 2026), for the rules that run without a device.
  * Each test name starts with its test-case ID. A test marked @Ignore states the expected behaviour of an open
  * finding (F-…) and is switched on when that finding is fixed.
  */

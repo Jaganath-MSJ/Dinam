@@ -175,7 +175,7 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
 }
 
 /**
- * 7 → 8 (1.1.0, docs/DB_OPTIMIZATION.md): today's routine runs and task completions are looked up by day (two
+ * 7 → 8 (1.1.0, docs/technical/DB_OPTIMIZATION.md): today's routine runs and task completions are looked up by day (two
  * indexes); the 1.0 weekly review, saved task views and routine aliases (the old command bar) are removed.
  * `moments` is rebuilt because SQLite 3.32 (Android 12) can't drop a column.
  */

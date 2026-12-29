@@ -229,7 +229,7 @@ const val FIXED_RUN = -1
     @Query("SELECT * FROM plan_versions WHERE until >= :from") fun versionsSince(from: String): Flow<List<PlanVersion>>
     @Query("SELECT * FROM plan_versions") suspend fun versionsOnce(): List<PlanVersion>
 
-    // ── DB v8: read only what's needed (docs/DB_OPTIMIZATION.md R1, R5, R6) ──
+    // ── DB v8: read only what's needed (docs/technical/DB_OPTIMIZATION.md R1, R5, R6) ──
     // one day (widgets, reminders, the daily roll); moment_runs and task_done are indexed by date
     @Query("SELECT * FROM moment_runs WHERE date = :d ORDER BY ts DESC") suspend fun runsOn(d: String): List<RoutineRun>
     @Query("SELECT * FROM routine_skips WHERE date = :d") suspend fun skipsOn(d: String): List<RoutineSkip>

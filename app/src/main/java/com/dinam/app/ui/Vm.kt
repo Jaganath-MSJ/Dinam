@@ -34,7 +34,7 @@ class Vm(app: Application, private val handle: androidx.lifecycle.SavedStateHand
         return s
     }
     /*
-     * History is held for a window, not for ever (docs/DB_OPTIMIZATION.md R5, R6): from [windowFrom] (400 days back,
+     * History is held for a window, not for ever (docs/technical/DB_OPTIMIZATION.md R5, R6): from [windowFrom] (400 days back,
      * enough for streaks and habit pages) or further when Progress is looked at further back. Tasks are the ones
      * still in play (open, repeating, or finished inside the window); every task only while Plan's Done list or
      * search needs them. Writes to a table re-run only its window, not its whole history.

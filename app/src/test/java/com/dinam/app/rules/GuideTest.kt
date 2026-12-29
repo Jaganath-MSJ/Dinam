@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
 
-/** The new-user guide's decisions: who gets it, the tour, the first day (docs/ONBOARDING_GUIDE.md). */
+/** The new-user guide's decisions: who gets it, the tour, the first day (docs/plans/new-user-guide/ONBOARDING_GUIDE.md). */
 class GuideTest {
     private val d0 = LocalDate.parse("2027-01-10")
 
