@@ -1,0 +1,68 @@
+name: Bug report
+description: Something in Dinam doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please leave out personal and medicine details, and don't attach an exported backup file.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Also say what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Today
+        2. Tap ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: Dinam version
+      description: Shown in Settings › About.
+      placeholder: 1.0.1
+    validations:
+      required: true
+  - type: input
+    id: android-version
+    attributes:
+      label: Android version
+      placeholder: "14"
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone model
+      placeholder: OnePlus 12
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is the problem?
+      options:
+        - Today
+        - Plan and tasks
+        - Routines
+        - Habits
+        - Water
+        - Medicine
+        - Progress
+        - Reminders and notifications
+        - Widgets and shortcuts
+        - Backup, export or import
+        - Settings
+        - Other
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or anything else
+      description: For missing reminders, say whether battery saving is on for Dinam.

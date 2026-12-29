@@ -53,12 +53,9 @@ fun isQuiet(p: Prefs, minute: Int, wokeToday: Boolean, nowMs: Long = com.dinam.a
 
 /** When the quiet hours of a night that began with "Going to sleep" end: the first Profile wake-up time after it. */
 fun sleepQuietUntil(p: Prefs): Long {
-    val zone = java.time.ZoneId.systemDefault()
-    val start = java.time.Instant.ofEpochMilli(p.sleepStart).atZone(zone)
+    val day = localOf(p.sleepStart).toLocalDate()
     val wake = tmin(p.wake) ?: (6 * 60 + 30)
-    var at = start.toLocalDate().atStartOfDay(zone).plusMinutes(wake.toLong())
-    if (!at.isAfter(start)) at = at.plusDays(1)
-    return at.toInstant().toEpochMilli()
+    return atMs(day, wake).let { if (it > p.sleepStart) it else atMs(day.plusDays(1), wake) }
 }
 
 /** What a day's reminders are planned from, read once (C4: [planDay] is split by kind of reminder). */
@@ -133,23 +130,35 @@ private fun taskNotices(x: Day): List<Notice> = with(x) {
 fun heldKey(key: String) = "held:$key"
 
 /**
- * Medicine doses not taken yet. Also yesterday's doses that were never shown because quiet hours held them back or
- * a snooze ran past midnight: they come once quiet hours end or the snooze is over, and their Taken button marks
- * yesterday. Before, a 23:30 dose held until morning, or snoozed at 23:50, was never shown at all (F-REM-01).
+ * How long after its time yesterday's dose is still reminded when no pass ran before midnight (minutes): a late evening
+ * dose comes the next morning, but yesterday morning's doesn't come next to today's.
+ */
+const val MISSED_DOSE_WITHIN = 12 * 60
+
+/**
+ * Medicine doses not taken yet. Also yesterday's doses that were never shown: quiet hours held them back, a snooze
+ * ran past midnight (F-REM-01), or no pass ran between the dose and midnight because the phone was off or saving
+ * battery ([MISSED_DOSE_WITHIN], Dec 2026). They come once quiet hours end or the snooze is over, and their Taken
+ * button marks yesterday.
  */
 private suspend fun medicineNotices(x: Day): List<Notice> = with(x) {
     val dao = Repo.dao; val out = mutableListOf<Notice>()
     val y = date.minusDays(1).toString()
     val shown = dao.notified().map { it.key }.toSet(); val snoozed = dao.snoozes().map { it.key }.toSet()
-    dao.medsOnce().filter { it.enabled }.forEach { m ->
-        dao.timesOf(m.id).forEach { tm ->
+    val meds = dao.medsOnce().map { MedPlan(it, dao.timesOf(it.id)) }
+    // the doses yesterday really had: a medicine or time added, or turned on, today has none from yesterday
+    val had = PlanHistory(dao.versionsOnce()).medsOn(y, meds).filter { it.med.enabled && it.med.createdAt < appDayEndMs(y) }
+        .flatMap { p -> p.times.map { MedicineRepo.doseKey(p.med.id, it) } }.toSet()
+    meds.filter { it.med.enabled }.forEach { (m, times) ->
+        times.forEach { tm ->
             val at = tmin(tm) ?: return@forEach
             if (!MedicineRepo.doseTaken(m.id, tm, d))
                 out += Notice(MedicineRepo.medNotifKey(m.id, d, tm), Kind.Med, at, d, "💊 ${m.name}",
                     listOf(m.dose, fmtT(ctx, tm)).filter { it.isNotBlank() }.joinToString(" · "), MedicineRepo.doseKey(m.id, tm),
                     ringsInQuiet = m.overrideQuiet)
             val yk = MedicineRepo.medNotifKey(m.id, y, tm)
-            if (yk !in shown && (yk in snoozed || heldKey(yk) in shown) && !MedicineRepo.doseTaken(m.id, tm, y))
+            val missed = MedicineRepo.doseKey(m.id, tm) in had && minute + 24 * 60 - at <= MISSED_DOSE_WITHIN
+            if (yk !in shown && (yk in snoozed || heldKey(yk) in shown || missed) && !MedicineRepo.doseTaken(m.id, tm, y))
                 out += Notice(yk, Kind.Med, 0, y, "💊 ${m.name}",
                     listOf(m.dose, ctx.getString(R.string.n_med_yesterday, fmtT(ctx, tm))).filter { it.isNotBlank() }.joinToString(" · "),
                     MedicineRepo.doseKey(m.id, tm), ringsInQuiet = m.overrideQuiet)
@@ -278,6 +287,40 @@ internal suspend fun dueNow(ctx: Context, p: Prefs, now: LocalDateTime, plan: Li
     return due.filter { it.kind != Kind.Water && it !in skipped }.plus(listOfNotNull(water)) to skipped
 }
 
+/** Marks a reminder recorded as shown but not posted yet: still there at the next pass, the app was stopped in between. */
+private fun postingKey(key: String) = POSTING + key
+private const val POSTING = "posting:"
+
+/**
+ * Posts [n] once: only the pass that records it first (insert if not there) posts it (F-REM-07). The [postingKey] mark
+ * is written with that record and removed after posting, so a pass that Android stops in between isn't the end of the
+ * reminder ([postCutOff]).
+ */
+private suspend fun postOnce(ctx: Context, n: Notice, nowMs: Long): Boolean {
+    val mark = postingKey(n.key)
+    val mine = Repo.tx { (Repo.dao.claimNotified(Notified(n.key, nowMs)) != -1L).also { if (it) Repo.dao.putNotified(Notified(mark, nowMs)) } }
+    if (!mine) return false
+    try { Notifier.post(ctx, n) } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e   // stopped: the mark stays
+        logError("post reminder", e)   // not tried again: one that always fails must not hold up the others
+    }
+    Repo.dao.delNotified(mark)
+    return true
+}
+
+/** Reminders the last pass recorded but didn't post are due again, unless they did get through and are showing. */
+private suspend fun postCutOff(ctx: Context) {
+    val marks = Repo.dao.notified().filter { it.key.startsWith(POSTING) }
+    if (marks.isEmpty()) return
+    val showing = runCatching { ctx.getSystemService(android.app.NotificationManager::class.java).activeNotifications.map { it.id } }.getOrDefault(emptyList())
+    marks.forEach { m ->
+        val key = m.key.removePrefix(POSTING); val id = nid(key)
+        // water reminders share one id, and so do the summaries: what's showing can be an earlier one
+        val posted = id in showing && id != WATER_NOTIF_ID && id != SUMMARY_NOTIF_ID
+        Repo.tx { if (!posted) Repo.dao.delNotified(key); Repo.dao.delNotified(m.key) }
+    }
+}
+
 /** One reminder pass at a time: the exact alarm, the next-reminder job and the 15-minute pass could overlap (F-REM-07). */
 private val passLock = kotlinx.coroutines.sync.Mutex()
 
@@ -288,14 +331,14 @@ private suspend fun runRemindersLocked(ctx: Context, now: LocalDateTime) {
     val p = SettingsRepo.current(); val minute = now.hour * 60 + now.minute; val nowMs = nowMs()
     var posted = 0
     if (p.notifications) {   // reminders off: nothing to plan or post (P6)
+        postCutOff(ctx)
         val plan = planDay(ctx, now)
         val (post, skip) = dueNow(ctx, p, now, plan)
         // a wrap-up skipped for Before bed is done for the day: it must not come back at the next pass (TC-REM-074)
         skip.forEach { Repo.dao.putNotified(Notified(it.key, nowMs)) }
         // a medicine dose due but not shown (quiet hours) is remembered, so it still comes after midnight (F-REM-01)
         plan.filter { it.kind == Kind.Med && it.at <= minute && it !in post }.forEach { Repo.dao.putNotified(Notified(heldKey(it.key), nowMs)) }
-        // posted only by the pass that records it first (insert if not there): never twice (F-REM-07)
-        post.forEach { n -> if (Repo.dao.claimNotified(Notified(n.key, nowMs)) != -1L) { Notifier.post(ctx, n); posted++ } }
+        post.forEach { n -> if (postOnce(ctx, n, nowMs)) posted++ }
     }
     // Widgets change with time only when the app day or up next moves on; otherwise a quiet pass doesn't redraw them,
     // it only plans the next pass and updates the running routine (P6: 96 passes a day used to redraw everything)

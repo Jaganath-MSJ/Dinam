@@ -28,8 +28,11 @@ import com.dinam.app.R
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import com.dinam.app.col
+import com.dinam.app.rules.TourStop
 import com.dinam.app.ui.*
 import com.dinam.app.ui.design.*
+import com.dinam.app.ui.guide.TourLayer
+import com.dinam.app.ui.guide.tourTarget
 import com.dinam.app.ui.screens.*
 
 /**
@@ -65,10 +68,11 @@ fun AppShell(vm: Vm) {
                     androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(250), expandFrom = Alignment.Top),
                 exit = if (reduce) androidx.compose.animation.ExitTransition.None else
                     androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(200), shrinkTowards = Alignment.Top)) {
-                TabBar(nav.tab) { if (!nav.justClosed()) nav.selectTab(it) }
+                TabBar(nav.tab, Modifier.tourTarget(vm.tour, TourStop.Tabs)) { if (!nav.justClosed()) nav.selectTab(it) }
             }
         }
         UiSheets(vm)
+        TourLayer(vm)
         DfToastHost(vm.toasts, Modifier.align(Alignment.BottomCenter)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
             .padding(bottom = when { showBar -> Size.tabBar; nav.top == Route.Runner || nav.top is Route.RunDone || nav.top == Route.WrapUp -> 84.dp; else -> 0.dp }))
@@ -113,13 +117,13 @@ private fun TabPage(vm: Vm, tab: Route.Tab) = when (tab) {
     Route.Tab.Progress -> ProgressScreen(vm)
 }
 
-/** The bottom tab bar: icon in an accent pill when selected, text label always shown. */
+/** The bottom tab bar: icon in an accent pill when selected, text label always shown. [modifier] is for the tabs, without Android's bar. */
 @Composable
-private fun TabBar(current: Route.Tab, onSelect: (Route.Tab) -> Unit) {
+private fun TabBar(current: Route.Tab, modifier: Modifier = Modifier, onSelect: (Route.Tab) -> Unit) {
     val c = Df.colors
     Column(Modifier.fillMaxWidth().background(c.surf).windowInsetsPadding(WindowInsets.navigationBars)) {
         HorizontalDivider(thickness = 1.dp, color = c.line)
-        Row(Modifier.fillMaxWidth().height(Size.tabBar - 1.dp).selectableGroup()) {
+        Row(modifier.fillMaxWidth().height(Size.tabBar - 1.dp).selectableGroup()) {
             Route.Tab.entries.forEach { t ->
                 val on = t == current
                 Column(Modifier.weight(1f).fillMaxHeight().selectable(selected = on, role = Role.Tab) { onSelect(t) },

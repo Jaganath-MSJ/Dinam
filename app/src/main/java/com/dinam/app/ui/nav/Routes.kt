@@ -59,6 +59,8 @@ sealed interface UiSheet {
     data class KindEdit(val id: String?) : UiSheet
     /** Start again from a suggested list of kinds of day. */
     data object KindPresets : UiSheet
+    /** Put a Dinam widget on the home screen (the Get started card). */
+    data object AddWidget : UiSheet
 }
 
 /** Settings pages, in the order of RELEASE_1.1.0 §14. */

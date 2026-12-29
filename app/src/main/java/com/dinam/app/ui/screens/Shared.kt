@@ -257,6 +257,7 @@ fun UiSheets(vm: Vm) {
         UiSheet.FixYesterday -> FixYesterdaySheet(vm, close)
         is UiSheet.KindEdit -> KindEditSheet(vm, s.id, close)
         UiSheet.KindPresets -> KindPresetsSheet(vm, close)
+        UiSheet.AddWidget -> com.dinam.app.ui.guide.AddWidgetSheet(vm, close)
     } }
 }
 

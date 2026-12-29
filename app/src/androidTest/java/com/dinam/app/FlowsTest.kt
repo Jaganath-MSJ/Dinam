@@ -61,6 +61,7 @@ class FlowsTest {
         waitText("Your starting plan"); click("Continue")
         waitText("Your day"); click("Continue")
         waitText("Reminders"); click("Not now")
+        waitText("This is your day"); click("Skip")   // a new user: the Quick tour opens
         compose.waitUntil(UI_WAIT_MS) { runBlocking { SettingsRepo.current().welcomeDone } }
         waitText("Up next")
         runBlocking {
@@ -102,6 +103,7 @@ class FlowsTest {
         waitText("Your medicines"); waitText("Vitamin D"); click("Continue")
         waitText("Your day"); click("Continue")
         waitText("Reminders"); click("Not now")
+        waitText("This is your day"); click("Skip")   // a new user: the Quick tour opens
         compose.waitUntil(UI_WAIT_MS) { runBlocking { SettingsRepo.current().welcomeDone } }
         runBlocking {
             val keys = dao.routinesOnce().mapNotNull { it.mkey }.toSet()

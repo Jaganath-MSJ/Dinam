@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dinam.app.data.Repo
+import com.dinam.app.data.SideEffects
 import com.dinam.app.data.WaterRepo
 import com.dinam.app.widget.WaterAddReceiver
 import com.dinam.app.widget.WaterReceiver
@@ -78,6 +79,26 @@ class WaterWidgetTest {
         waitText("250 ml")
         assertEquals(250, runBlocking { WaterRepo.ml() })
         assertTrue("the + button says the glass: ${texts()}", "+250 ml" in texts())
+    }
+
+    /**
+     * Quick taps don't wait for each other's refresh: Android hands over the next tap only when the last one is done,
+     * so ten taps took seven seconds (Dec 2026 pre-release check). Here a refresh takes 2 seconds.
+     */
+    @Test fun quickTapsDoNotWaitForTheRefresh() {
+        val old = Repo.effects; val refreshes = java.util.concurrent.atomic.AtomicInteger()
+        Repo.effects = object : SideEffects by old { override suspend fun afterWrite() { kotlinx.coroutines.delay(2_000); refreshes.incrementAndGet() } }
+        try {
+            repeat(10) { ctx.sendBroadcast(Intent(ctx, WaterAddReceiver::class.java).setAction("com.dinam.app.widget.WATER_ADD").putExtra("ml", 250)) }
+            val end = System.currentTimeMillis() + 5_000
+            while (runBlocking { WaterRepo.ml() } < 2500) { assertTrue("ten taps in 5 s: ${runBlocking { WaterRepo.ml() }} ml", System.currentTimeMillis() < end); Thread.sleep(50) }
+            waitText("2.5 L")
+            runBlocking { Repo.settle() }
+            assertTrue("the rest was refreshed too", refreshes.get() in 1..3)
+            // and if Android stops the app before that, a queued pass does it
+            val jobs = androidx.work.WorkManager.getInstance(ctx).getWorkInfosForUniqueWork("dinam-after-tap").get()
+            assertEquals("a safety-net pass: $jobs", 1, jobs.size)
+        } finally { Repo.effects = old }
     }
 
     @Test fun waterAddedInTheAppShowsOnTheWidget() = runBlocking {

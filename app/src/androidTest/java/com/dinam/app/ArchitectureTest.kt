@@ -22,7 +22,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The architecture changes (docs/CODE_REVIEW.md A1–A8) as the running app sees them. */
+/** The architecture changes (docs/technical/CODE_REVIEW.md A1–A8) as the running app sees them. */
 @RunWith(AndroidJUnit4::class)
 class ArchitectureTest {
     private val ctx: Context = ApplicationProvider.getApplicationContext()

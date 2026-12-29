@@ -34,7 +34,7 @@ class Vm(app: Application, private val handle: androidx.lifecycle.SavedStateHand
         return s
     }
     /*
-     * History is held for a window, not for ever (docs/DB_OPTIMIZATION.md R5, R6): from [windowFrom] (400 days back,
+     * History is held for a window, not for ever (docs/technical/DB_OPTIMIZATION.md R5, R6): from [windowFrom] (400 days back,
      * enough for streaks and habit pages) or further when Progress is looked at further back. Tasks are the ones
      * still in play (open, repeating, or finished inside the window); every task only while Plan's Done list or
      * search needs them. Writes to a table re-run only its window, not its whole history.
@@ -121,6 +121,8 @@ class Vm(app: Application, private val handle: androidx.lifecycle.SavedStateHand
      * app in the background through the SavedStateHandle (A5).
      */
     val nav = Nav(backStackOf(handle.get<ArrayList<String>>(NAV_KEY)))
+    /** The Quick tour for new users: off, or at one of its stops. */
+    val tour = com.dinam.app.ui.guide.TourState()
     /** Messages at the bottom of the screen, optionally with Undo. */
     val toasts = DfToastState()
     /** The 1.1.0 bottom sheet open now, if any. */

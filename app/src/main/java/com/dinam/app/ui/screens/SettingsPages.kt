@@ -9,6 +9,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -128,7 +131,9 @@ fun intervalText(min: Int) = if (min < 120) stringResource(R.string.wa_min, min)
 fun ProfileSettings(vm: Vm) {
     val p = vm.prefs.value; val midnight = stringResource(R.string.pf_sleep_midnight); val same = stringResource(R.string.pf_same)
     SettingsPage(vm, stringResource(R.string.settings_profile)) {
-        DfTextField(stringResource(R.string.pf_name), p.name, { v -> vm.act { SettingsRepo.store.name(v.take(40)) } })
+        // the page's own copy: the saved name comes back too late to type against
+        var name by rememberSaveable { mutableStateOf(p.name) }
+        DfTextField(stringResource(R.string.pf_name), name, { v -> val n = v.take(40); if (n != name) { name = n; vm.act { SettingsRepo.store.name(n) } } })
         Row(Modifier.padding(top = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             // the same wake-up and sleep time would make the whole day quiet hours (F-REM-16)
             DfTimeField(stringResource(R.string.pf_wake), p.wake, { v ->
@@ -425,7 +430,7 @@ fun BackupSettings(vm: Vm) {
         // the welcome opens once the erase is done and the app sees the empty settings: opened at once, it took the old
         // name into "Your name" and saved it again (TC-WEL-028)
         vm.act {
-            Repo.resetAll(); BackupRepo.discard(ctx); SettingsRepo.store.welcome(false, emptyList())
+            Repo.resetAll(); BackupRepo.discard(ctx); SettingsRepo.store.guideOff(); SettingsRepo.store.welcome(false, emptyList())
             kotlinx.coroutines.withTimeoutOrNull(3_000) {
                 androidx.compose.runtime.snapshotFlow { vm.prefs.value }.first { !it.welcomeDone && it.name.isEmpty() } }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -441,7 +446,13 @@ fun AboutSettings(vm: Vm) {
     val ctx = LocalContext.current
     SettingsPage(vm, stringResource(R.string.settings_about)) {
         Column(Modifier.fillMaxWidth().padding(vertical = Space.l), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("🌅", fontSize = 48.sp)
+            // the app logo as on the launcher and splash; the foreground has the adaptive icon's empty margin, so it's drawn
+            // larger than the tile and cropped
+            Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(colorResource(R.color.ic_launcher_background)),
+                contentAlignment = Alignment.Center) {
+                Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = null, modifier = Modifier.requiredSize(104.dp))
+            }
+            Spacer(Modifier.height(Space.s))
             Text(stringResource(R.string.app_name), style = Df.type.headline, color = Df.colors.ink)
             Text(stringResource(R.string.ab_version, BuildConfig.VERSION_NAME), style = Df.type.caption, color = Df.colors.mut)
         }

@@ -26,7 +26,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 
-/** The bugs fixed before release (docs/CODE_REVIEW.md B1–B9). */
+/** The bugs fixed before release (docs/technical/CODE_REVIEW.md B1–B9). */
 @RunWith(AndroidJUnit4::class)
 class BugFixTest {
     @get:Rule val perm: TestRule = if (android.os.Build.VERSION.SDK_INT >= 33)

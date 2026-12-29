@@ -21,6 +21,8 @@ import com.dinam.app.*
 import com.dinam.app.R
 import com.dinam.app.data.*
 import com.dinam.app.rules.*
+import com.dinam.app.rules.Tip
+import com.dinam.app.ui.guide.TipCard
 import com.dinam.app.ui.*
 import com.dinam.app.ui.design.*
 import com.dinam.app.ui.icons.ChevronLeft
@@ -61,6 +63,7 @@ fun ProgressScreen(vm: Vm) {
                 View.Month to stringResource(R.string.pr_month)),
                 view, { view = it })
         }
+        item { TipCard(vm, Tip.Progress, Tip.Yesterday) }
         when (view) {
             View.Day -> item { DayView(vm, today.minusDays(back.toLong()), today, first,
                 { back = (back + 1).coerceAtMost((today.toEpochDay() - first.toEpochDay()).toInt()) }, { back = (back - 1).coerceAtLeast(0) }) }

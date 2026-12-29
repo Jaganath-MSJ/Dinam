@@ -22,7 +22,7 @@ class SavedTest {
     @Test fun everySheetComesBackTheSame() {
         listOf(UiSheet.WaterAmount, UiSheet.Kind("2026-12-03"), UiSheet.Habit(null), UiSheet.Habit("walk"),
             UiSheet.TaskView("t1", true), UiSheet.TaskView("t2", false), UiSheet.FixYesterday, UiSheet.KindEdit(null),
-            UiSheet.KindEdit("office"), UiSheet.KindPresets).forEach { assertEquals(it, sheetOf(it.saved())) }
+            UiSheet.KindEdit("office"), UiSheet.KindPresets, UiSheet.AddWidget).forEach { assertEquals(it, sheetOf(it.saved())) }
     }
 
     @Test fun aDamagedStackFallsBackToToday() {

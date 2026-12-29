@@ -2,6 +2,7 @@ package com.dinam.app.data
 
 import com.dinam.app.hhmm
 import com.dinam.app.csv
+import com.dinam.app.nowMin
 import com.dinam.app.rules.*
 import com.dinam.app.uid
 
@@ -17,10 +18,11 @@ object WelcomeRepo {
      * Ticked routines are created or kept with their times; unticked suggestions are not created, and sample routines
      * that were never used are removed (routines you made yourself stay). Picked habits are created (existing ones
      * kept). Medicine reminders follow the switch. Day types are applied if turned on. The answers are kept.
+     * The first time, routines already past aren't counted today, and the new-user guide starts.
      */
     suspend fun apply(answers: List<String>, rows: List<Row>, habits: List<String>, medicineOn: Boolean, trackSleepWork: Boolean,
                       name: String, wake: Int, sleep: Int, dayTypes: Boolean, reminders: Boolean) = Repo.tx {
-        val s = SettingsRepo.store
+        val s = SettingsRepo.store; val first = !SettingsRepo.current().welcomeDone
         s.name(name.trim()); s.wake(hhmm(wake)); s.sleepTime(hhmm(sleep)); s.trackSleepWork(trackSleepWork); s.notifications(reminders)
         val routines = dao.routinesOnce()
         rows.forEach { r ->
@@ -48,8 +50,14 @@ object WelcomeRepo {
         }
         if (!medicineOn) dao.medsOnce().forEach { dao.putMed(it.copy(enabled = false)) }
         if (dayTypes) DayTypesRepo.applyPreset(answers.firstOrNull()?.let { ANSWERS[it]?.preset } ?: "office")
+        if (first) dao.routinesOnce().forEach { r ->
+            if (r.usualTime?.let { pastOnFirstDay(r.mkey, it, nowMin()) } == true) dao.putSkip(RoutineSkip(r.id, routineDay())) }
         s.welcome(true, answers)
-        Repo.touch()
+        Repo.touch(); first
+    }.let { first ->
+        // once the plan is in the database: a setting is saved at once, the plan only when tx ends, and the tour would
+        // open on the old routines
+        if (first) SettingsRepo.store.guideStart(routineDay())
     }
 
 }
